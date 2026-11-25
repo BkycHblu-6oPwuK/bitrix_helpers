@@ -1,916 +1,403 @@
-From 2aad25fd32f46bbeef4ac5f424befc25de4b28a2 Mon Sep 17 00:00:00 2001
+From 8260d28bad09683644e1b8369fa4c05dc868ce0c Mon Sep 17 00:00:00 2001
 From: claude <claude@example.com>
-Date: Fri, 20 Nov 2026 02:12:20 +0000
-Subject: [PATCH] =?UTF-8?q?apiship:=20=D0=B1=D0=BB=D0=BE=D0=BA=20=C2=AB?=
- =?UTF-8?q?=D0=94=D0=BE=D1=81=D1=82=D0=B0=D0=B2=D0=BA=D0=B0=20ApiShip?=
- =?UTF-8?q?=C2=BB=20=D0=B2=20=D0=BA=D0=B0=D1=80=D1=82=D0=BE=D1=87=D0=BA?=
- =?UTF-8?q?=D0=B5=20=D0=B7=D0=B0=D0=BA=D0=B0=D0=B7=D0=B0,=20=D0=BF=D0=BE?=
- =?UTF-8?q?=D0=BC=D0=B5=D1=82=D0=BA=D0=B0=20=D0=B7=D0=B0=D0=BA=D0=B0=D0=B7?=
- =?UTF-8?q?=D0=B0=20=D0=BF=D1=80=D0=B8=20=D0=BE=D1=88=D0=B8=D0=B1=D0=BA?=
- =?UTF-8?q?=D0=B5=20=D0=BE=D1=82=D0=BF=D1=80=D0=B0=D0=B2=D0=BA=D0=B8?=
+Date: Wed, 25 Nov 2026 02:54:27 +0000
+Subject: [PATCH] =?UTF-8?q?location:=20=D1=83=D0=B1=D1=80=D0=B0=D1=82?=
+ =?UTF-8?q?=D1=8C=20=D1=80=D0=B5=D0=B7=D0=BE=D0=BB=D0=B2=20=D0=BB=D0=BE?=
+ =?UTF-8?q?=D0=BA=D0=B0=D1=86=D0=B8=D0=B8=20Bitrix=20=D0=B8=D0=B7=20=D0=BA?=
+ =?UTF-8?q?=D0=BE=D0=BC=D0=BF=D0=BE=D0=BD=D0=B5=D0=BD=D1=82=D0=B0?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 ---
- local/modules/beeralex.apiship/.settings.php  |  16 +-
- .../beeralex.apiship/install/index.php        |  16 ++
- .../lib/Admin/OrderInfoRenderer.php           | 260 ++++++++++++++++++
- .../lib/Admin/OrderViewBlock.php              |  96 +++++++
- .../lib/Controllers/OrderController.php       |  54 ++++
- .../lib/Dto/CreateOrderDto.php                |   2 +-
- .../lib/Repository/OrderRepository.php        |  24 ++
- .../lib/Repository/StatusLogRepository.php    |  18 ++
- .../lib/Repository/WebhookLogRepository.php   |  15 +
- .../lib/Service/OrderService.php              |  11 +-
- .../lib/Support/DateHelper.php                |  12 +
- .../lib/Support/OrderAccess.php               |  26 ++
- .../lib/Support/OrderErrorMarker.php          | 102 +++++++
- .../lib/Support/OrderInfoReader.php           |  68 +++++
- 14 files changed, 717 insertions(+), 3 deletions(-)
- create mode 100644 local/modules/beeralex.apiship/lib/Admin/OrderInfoRenderer.php
- create mode 100644 local/modules/beeralex.apiship/lib/Admin/OrderViewBlock.php
- create mode 100644 local/modules/beeralex.apiship/lib/Controllers/OrderController.php
- create mode 100644 local/modules/beeralex.apiship/lib/Support/OrderAccess.php
- create mode 100644 local/modules/beeralex.apiship/lib/Support/OrderErrorMarker.php
- create mode 100644 local/modules/beeralex.apiship/lib/Support/OrderInfoReader.php
+ include/v1/location/index.php                 |  2 -
+ .../beeralex/location/.description.php        |  2 +-
+ .../beeralex/location/.parameters.php         |  6 ---
+ local/components/beeralex/location/README.md  | 12 ++---
+ local/components/beeralex/location/ajax.php   |  8 ++--
+ .../beeralex/location/lib/LocationItem.php    | 12 +----
+ .../location/lib/LocationSearchParams.php     |  8 ++--
+ .../location/lib/LocationSearchService.php    | 44 +++----------------
+ .../lib/Domain/Location/LocationItemDTO.php   |  2 +-
+ .../lib/Domain/Location/LocationSearchDTO.php |  2 -
+ nuxt/app/types/location.ts                    |  3 +-
+ 11 files changed, 23 insertions(+), 78 deletions(-)
 
-diff --git a/local/modules/beeralex.apiship/.settings.php b/local/modules/beeralex.apiship/.settings.php
-index c76b346..628e723 100644
---- a/local/modules/beeralex.apiship/.settings.php
-+++ b/local/modules/beeralex.apiship/.settings.php
-@@ -31,6 +31,8 @@ use Beeralex\Apiship\Support\CalculatedTariffStore;
- use Beeralex\Apiship\Support\CalculationContextFactory;
- use Beeralex\Apiship\Support\OrderAddressReader;
- use Beeralex\Apiship\Support\RecipientReader;
-+use Beeralex\Apiship\Support\OrderErrorMarker;
-+use Beeralex\Apiship\Support\OrderInfoReader;
- use Beeralex\Apiship\Support\OrderItemsMapper;
- use Beeralex\Apiship\Support\ProfileFormOptions;
- use Beeralex\Apiship\Support\TariffSelector;
-@@ -78,7 +80,19 @@ return [
-                     service(OrderRequestBuilder::class),
-                     service(OrderItemsMapper::class),
-                     service(RecipientReader::class),
--                    service(CalculatedTariffStore::class)
-+                    service(CalculatedTariffStore::class),
-+                    service(OrderErrorMarker::class)
-+                ),
-+            ],
-+            // Карточка заказа в админке: пометка заказа при ошибке и данные для блока ApiShip.
-+            OrderErrorMarker::class => [
-+                'className' => OrderErrorMarker::class,
-+            ],
-+            OrderInfoReader::class => [
-+                'constructor' => static fn() => new OrderInfoReader(
-+                    service(OrderRepository::class),
-+                    service(StatusLogRepository::class),
-+                    service(WebhookLogRepository::class)
-                 ),
-             ],
-             CourierServiceContract::class => [
-diff --git a/local/modules/beeralex.apiship/install/index.php b/local/modules/beeralex.apiship/install/index.php
-index b5b7099..4765d19 100644
---- a/local/modules/beeralex.apiship/install/index.php
-+++ b/local/modules/beeralex.apiship/install/index.php
-@@ -1,6 +1,7 @@
- <?php
+diff --git a/include/v1/location/index.php b/include/v1/location/index.php
+index db4cfae..74e1c80 100644
+--- a/include/v1/location/index.php
++++ b/include/v1/location/index.php
+@@ -12,8 +12,6 @@ $APPLICATION->IncludeComponent(
+         "PROVIDER" => "dadata",
+         "QUERY" => $query ?? '',
+         "COUNT" => 7,
+-        // определять код локации Bitrix по найденной в DaData: по одному запросу на результат (кешируется)
+-        "RESOLVE_BITRIX" => "N",
+         "DADATA_FILTER" => "Y",
+         "DADATA_FROM_BOUND" => "city",
+         "DADATA_TO_BOUND" => "settlement",
+diff --git a/local/components/beeralex/location/.description.php b/local/components/beeralex/location/.description.php
+index f8f018a..af7a466 100644
+--- a/local/components/beeralex/location/.description.php
++++ b/local/components/beeralex/location/.description.php
+@@ -6,7 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
  
- use Beeralex\Apiship\Delivery\ApiShipHandler;
-+use Beeralex\Apiship\Admin\OrderViewBlock;
- use Beeralex\Apiship\EventHandlers;
- use Beeralex\Apiship\Model\OrderTable;
- use Beeralex\Apiship\Model\StatusLogTable;
-@@ -219,6 +220,14 @@ class beeralex_apiship extends CModule
-             EventHandlers::class,
-             'onSaleOrderSaved'
-         );
-+        // блок «Доставка ApiShip» в карточке заказа (админка)
-+        $eventManager->registerEventHandler(
-+            'main',
-+            'OnAdminSaleOrderViewDraggable',
-+            $this->MODULE_ID,
-+            OrderViewBlock::class,
-+            'onInit'
-+        );
-         // обработчик предыдущей версии: на обновляемых установках его надо убрать
-         $eventManager->unRegisterEventHandler(
-             'sale',
-@@ -240,6 +249,13 @@ class beeralex_apiship extends CModule
-             ApiShipHandler::class,
-             'onSaleDeliveryHandlersClassNamesBuildList'
-         );
-+        $eventManager->unRegisterEventHandler(
-+            'main',
-+            'OnAdminSaleOrderViewDraggable',
-+            $this->MODULE_ID,
-+            OrderViewBlock::class,
-+            'onInit'
-+        );
-         foreach ([
-             'OnSaleOrderSaved' => 'onSaleOrderSaved',
-             'OnSaleStatusOrderChange' => 'onSaleStatusOrderChange', // предыдущая версия
-diff --git a/local/modules/beeralex.apiship/lib/Admin/OrderInfoRenderer.php b/local/modules/beeralex.apiship/lib/Admin/OrderInfoRenderer.php
-new file mode 100644
-index 0000000..996e356
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Admin/OrderInfoRenderer.php
-@@ -0,0 +1,260 @@
-+<?php
+ $arComponentDescription = [
+     'NAME' => 'Поиск локаций',
+-    'DESCRIPTION' => 'Локации Bitrix или DaData (ФИАС-GUID, координаты, индекс и др.) с необязательным определением локации Bitrix',
++    'DESCRIPTION' => 'Локации Bitrix или DaData (ФИАС-GUID, координаты, индекс и др.)',
+     'PATH' => [
+         'ID' => 'beeralex',
+         'NAME' => 'Beeralex',
+diff --git a/local/components/beeralex/location/.parameters.php b/local/components/beeralex/location/.parameters.php
+index 4e31863..ada2dbd 100644
+--- a/local/components/beeralex/location/.parameters.php
++++ b/local/components/beeralex/location/.parameters.php
+@@ -42,12 +42,6 @@ $arComponentParameters = [
+             'TYPE' => 'STRING',
+             'DEFAULT' => '2',
+         ],
+-        'RESOLVE_BITRIX' => [
+-            'PARENT' => 'BASE',
+-            'NAME' => 'Определять локацию Bitrix по найденной в DaData (по одному запросу на результат)',
+-            'TYPE' => 'CHECKBOX',
+-            'DEFAULT' => 'N',
+-        ],
+         'DADATA_FILTER' => [
+             'PARENT' => 'DADATA',
+             'NAME' => 'Убирать «территории» (СНТ, ГСК, промзоны и т.п.)',
+diff --git a/local/components/beeralex/location/README.md b/local/components/beeralex/location/README.md
+index 06a0fd7..8e6b4fc 100644
+--- a/local/components/beeralex/location/README.md
++++ b/local/components/beeralex/location/README.md
+@@ -3,6 +3,8 @@
+ Поиск локаций из двух источников с единым форматом ответа. Компонент не привязан к проекту: ему нужен только
+ `beeralex.core` (`service()`, `LocationService`), для DaData — ещё `beeralex.catalog`.
+ 
++Код локации Bitrix (`code`) отдаёт только провайдер `bitrix`. Для DaData компонент его не определяет: подсказке он не нужен.
 +
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Admin;
-+
-+use Beeralex\Apiship\Enum\DeliveryType;
-+use Beeralex\Apiship\Enum\PickupType;
-+
-+/**
-+ * HTML блока «Доставка ApiShip» в карточке заказа. Только разметка: данные приходят готовыми
-+ * ({@see \Beeralex\Apiship\Support\OrderInfoReader}), всё выводимое экранируется.
-+ */
-+class OrderInfoRenderer
-+{
-+    public const AJAX_ACTION = 'beeralex:apiship.order.create';
-+
-+    /** @var array<string,string> */
-+    protected const LINK_STATUSES = [
-+        'active'    => 'Активен',
-+        'cancelled' => 'Отменён',
-+        'deleted'   => 'Удалён',
-+    ];
-+
-+    /** @var array<int,string> */
-+    protected const WEBHOOK_STATES = [
-+        0 => 'ожидает',
-+        1 => 'обработан',
-+        2 => 'ошибка',
-+    ];
-+
-+    /**
-+     * @param array{order: ?array<string,mixed>, statuses: array<int,array<string,mixed>>, webhooks: array<int,array<string,mixed>>} $info
-+     * @param ?string $markedError последняя ошибка создания, поставленная модулем (из отметки заказа)
-+     * @param bool $canCreate показывать ли кнопку «Создать заказ»
-+     */
-+    public function render(array $info, int $bitrixOrderId, ?string $markedError, bool $canCreate): string
-+    {
-+        $html = '<div class="beeralex-apiship-order">';
-+
-+        if ($info['order'] === null) {
-+            $html .= $this->renderNotCreated($bitrixOrderId, $markedError, $canCreate);
-+        } else {
-+            $html .= $this->renderOrder($info['order']);
-+            $html .= $this->renderStatuses($info['statuses']);
-+            $html .= $this->renderWebhooks($info['webhooks']);
-+        }
-+
-+        return $html . '</div>';
-+    }
-+
-+    /** JS кнопки; выводится один раз на страницу через getScripts. */
-+    public function scripts(): string
-+    {
-+        $action = json_encode(static::AJAX_ACTION);
-+
-+        return <<<HTML
-+<script>
-+window.BeeralexApiship = {
-+    createOrder: function (orderId, button) {
-+        if (!window.BX || !BX.ajax || !BX.ajax.runAction) {
-+            alert('Не загружено ядро BX.ajax, обновите страницу.');
-+            return;
-+        }
-+        button.disabled = true;
-+        BX.ajax.runAction({$action}, {data: {orderId: orderId}}).then(
-+            function () { window.location.reload(); },
-+            function (response) {
-+                button.disabled = false;
-+                var errors = (response && response.errors) || [];
-+                alert(errors.map(function (e) { return e.message; }).join('\\n') || 'Не удалось создать заказ в ApiShip');
-+            }
-+        );
-+    }
-+};
-+</script>
-+HTML;
-+    }
-+
-+    protected function renderNotCreated(int $bitrixOrderId, ?string $markedError, bool $canCreate): string
-+    {
-+        $html = '<p>Заказ ещё не создан в ApiShip.</p>';
-+
-+        if ($markedError !== null) {
-+            $html .= '<p style="color:#c00"><b>Последняя ошибка:</b> ' . $this->e($markedError) . '</p>';
-+        }
-+
-+        if ($canCreate) {
-+            $html .= '<p><input type="button" class="adm-btn adm-btn-save" value="Создать заказ в ApiShip"'
-+                . ' onclick="BeeralexApiship.createOrder(' . $bitrixOrderId . ', this)"></p>';
-+        }
-+
-+        return $html;
-+    }
-+
-+    /** @param array<string,mixed> $o */
-+    protected function renderOrder(array $o): string
-+    {
-+        $o += array_fill_keys([
-+            'APISHIP_ORDER_ID', 'STATUS', 'STATUS_NAME', 'STATUS_KEY', 'STATUS_DATE', 'PROVIDER_KEY', 'PROVIDER_CONNECT_ID',
-+            'TARIFF_ID', 'DELIVERY_TYPE', 'PICKUP_TYPE', 'POINT_IN_ID', 'POINT_OUT_ID', 'CLIENT_NUMBER', 'PROVIDER_NUMBER',
-+            'BARCODE', 'WEIGHT', 'ASSESSED_COST', 'COD_COST', 'DELIVERY_COST', 'PICKUP_DATE', 'PLANNED_DELIVERY_DATE',
-+            'PLANNED_DELIVERY_TIME_START', 'PLANNED_DELIVERY_TIME_END', 'PLANNED_DELIVERY_CHANGED', 'APISHIP_CREATED_AT',
-+            'CREATED_AT', 'TRACKING_URL', 'CHECK_URL',
-+        ], null);
-+        $planned = $this->plannedDelivery($o);
-+
-+        $rows = [
-+            'Заказ ApiShip'          => (string)$o['APISHIP_ORDER_ID'],
-+            'Состояние записи'       => self::LINK_STATUSES[(string)$o['STATUS']] ?? (string)$o['STATUS'],
-+            'Статус доставки'        => $this->join([$o['STATUS_NAME'], $o['STATUS_KEY'] ? '(' . $o['STATUS_KEY'] . ')' : null, $o['STATUS_DATE']]),
-+            'Служба доставки'        => $this->join([$o['PROVIDER_KEY'], $o['PROVIDER_CONNECT_ID'] ? '(подключение ' . $o['PROVIDER_CONNECT_ID'] . ')' : null]),
-+            'Тариф'                  => $o['TARIFF_ID'] ? '#' . $o['TARIFF_ID'] : '',
-+            'Тип доставки'           => DeliveryType::tryFrom((int)$o['DELIVERY_TYPE'])?->label() ?? '',
-+            'Тип забора'             => PickupType::tryFrom((int)$o['PICKUP_TYPE'])?->label() ?? '',
-+            'Пункт приёма / выдачи'  => $this->join([$o['POINT_IN_ID'] ? 'приём ' . $o['POINT_IN_ID'] : null, $o['POINT_OUT_ID'] ? 'выдача ' . $o['POINT_OUT_ID'] : null], ', '),
-+            'Номер клиента'          => (string)$o['CLIENT_NUMBER'],
-+            'Номер в СД'             => (string)$o['PROVIDER_NUMBER'],
-+            'Штрихкод'               => (string)$o['BARCODE'],
-+            'Вес, г'                 => $o['WEIGHT'] ? (string)$o['WEIGHT'] : '',
-+            'Оценочная стоимость'    => $this->money($o['ASSESSED_COST']),
-+            'Наложенный платёж'      => $this->money($o['COD_COST']),
-+            'Стоимость доставки'     => $this->money($o['DELIVERY_COST']),
-+            'Дата забора'            => (string)$o['PICKUP_DATE'],
-+            'Плановая доставка'      => $planned,
-+            'Создан в ApiShip'       => (string)($o['APISHIP_CREATED_AT'] ?: $o['CREATED_AT']),
-+        ];
-+
-+        $html = '<table class="adm-detail-content-table edit-table" style="width:100%">';
-+        foreach ($rows as $label => $value) {
-+            if ($value === '') {
-+                continue;
-+            }
-+            $html .= '<tr><td class="adm-detail-content-cell-l" style="width:30%">' . $this->e($label) . ':</td>'
-+                . '<td class="adm-detail-content-cell-r">' . $this->e($value) . '</td></tr>';
-+        }
-+        foreach (['TRACKING_URL' => 'Отслеживание', 'CHECK_URL' => 'Чек / проверка'] as $column => $label) {
-+            $link = $this->link((string)$o[$column], $label);
-+            if ($link !== '') {
-+                $html .= '<tr><td class="adm-detail-content-cell-l">' . $this->e($label) . ':</td>'
-+                    . '<td class="adm-detail-content-cell-r">' . $link . '</td></tr>';
-+            }
-+        }
-+
-+        return $html . '</table>';
-+    }
-+
-+    /** @param array<int,array<string,mixed>> $rows */
-+    protected function renderStatuses(array $rows): string
-+    {
-+        $html = '<h3>История статусов</h3>';
-+        if ($rows === []) {
-+            return $html . '<p>Статусов от ApiShip ещё не приходило.</p>';
-+        }
-+
-+        $body = '';
-+        foreach ($rows as $r) {
-+            $r += array_fill_keys([
-+                'CREATED', 'CREATED_AT', 'STATUS_NAME', 'STATUS_KEY', 'DESCRIPTION', 'ERROR_CODE', 'PROVIDER_NAME', 'PROVIDER_DESCRIPTION',
-+            ], null);
-+            $status = $this->join([$r['STATUS_NAME'], $r['STATUS_KEY'] ? '(' . $r['STATUS_KEY'] . ')' : null]);
-+            $provider = $this->join([$r['PROVIDER_NAME'], $r['PROVIDER_DESCRIPTION']], ' — ');
-+            $description = $this->join([$r['DESCRIPTION'], $r['ERROR_CODE'] ? 'код ошибки: ' . $r['ERROR_CODE'] : null], '. ');
-+
-+            $body .= $this->tr([
-+                (string)($r['CREATED'] ?: $r['CREATED_AT']),
-+                $status,
-+                $description,
-+                $provider,
-+            ]);
-+        }
-+
-+        return $html . $this->table(['Когда', 'Статус', 'Описание', 'Статус СД'], $body);
-+    }
-+
-+    /** @param array<int,array<string,mixed>> $rows */
-+    protected function renderWebhooks(array $rows): string
-+    {
-+        $html = '<h3>Журнал вебхуков</h3>';
-+        if ($rows === []) {
-+            return $html . '<p>Вебхуков по этому заказу не было.</p>';
-+        }
-+
-+        $body = '';
-+        foreach ($rows as $r) {
-+            $r += array_fill_keys(['CREATED_AT', 'EVENT_TYPE', 'PROCESSED', 'ERROR_MESSAGE'], null);
-+            $body .= $this->tr([
-+                (string)$r['CREATED_AT'],
-+                (string)$r['EVENT_TYPE'],
-+                self::WEBHOOK_STATES[(int)$r['PROCESSED']] ?? (string)$r['PROCESSED'],
-+                (string)$r['ERROR_MESSAGE'],
-+            ], (int)$r['PROCESSED'] === 2);
-+        }
-+
-+        return $html . $this->table(['Получен', 'Тип события', 'Обработка', 'Ошибка'], $body);
-+    }
-+
-+    /** @param array<string,mixed> $o */
-+    protected function plannedDelivery(array $o): string
-+    {
-+        $date = (string)$o['PLANNED_DELIVERY_DATE'];
-+        if ($date === '') {
-+            return '';
-+        }
-+
-+        $time = $this->join([$o['PLANNED_DELIVERY_TIME_START'], $o['PLANNED_DELIVERY_TIME_END']], '–');
-+        $text = $date . ($time !== '' ? ', ' . $time : '');
-+
-+        return ($o['PLANNED_DELIVERY_CHANGED'] ?? 'N') === 'Y' ? $text . ' (дата изменилась)' : $text;
-+    }
-+
-+    /** @param string[] $headers */
-+    protected function table(array $headers, string $body): string
-+    {
-+        $head = '';
-+        foreach ($headers as $h) {
-+            $head .= '<td class="adm-list-table-cell"><div class="adm-list-table-cell-inner">' . $this->e($h) . '</div></td>';
-+        }
-+
-+        return '<table class="adm-list-table" style="width:100%"><thead><tr class="adm-list-table-header">'
-+            . $head . '</tr></thead><tbody>' . $body . '</tbody></table>';
-+    }
-+
-+    /** @param string[] $cells */
-+    protected function tr(array $cells, bool $error = false): string
-+    {
-+        $html = '<tr class="adm-list-table-row"' . ($error ? ' style="color:#c00"' : '') . '>';
-+        foreach ($cells as $cell) {
-+            $html .= '<td class="adm-list-table-cell">' . $this->e($cell) . '</td>';
-+        }
-+
-+        return $html . '</tr>';
-+    }
-+
-+    /** Ссылка только на http(s): значение приходит из внешней системы. */
-+    protected function link(string $url, string $text): string
-+    {
-+        if (!preg_match('#^https?://#i', $url)) {
-+            return '';
-+        }
-+
-+        return '<a href="' . $this->e($url) . '" target="_blank" rel="noopener noreferrer">' . $this->e($text) . '</a>';
-+    }
-+
-+    protected function money(mixed $value): string
-+    {
-+        return $value === null || $value === '' ? '' : number_format((float)$value, 2, ',', ' ') . ' ₽';
-+    }
-+
-+    /** @param array<int,mixed> $parts */
-+    protected function join(array $parts, string $glue = ' '): string
-+    {
-+        return implode($glue, array_filter(array_map('strval', $parts), static fn(string $p) => trim($p) !== ''));
-+    }
-+
-+    protected function e(string $value): string
-+    {
-+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-+    }
-+}
-diff --git a/local/modules/beeralex.apiship/lib/Admin/OrderViewBlock.php b/local/modules/beeralex.apiship/lib/Admin/OrderViewBlock.php
-new file mode 100644
-index 0000000..b31ce14
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Admin/OrderViewBlock.php
-@@ -0,0 +1,96 @@
-+<?php
-+
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Admin;
-+
-+use Beeralex\Apiship\Repository\OrderRepository;
-+use Beeralex\Apiship\Support\OrderAccess;
-+use Beeralex\Apiship\Support\OrderErrorMarker;
-+use Beeralex\Apiship\Support\OrderInfoReader;
-+use Beeralex\Apiship\Support\ShipmentLocator;
-+use Bitrix\Sale\Order;
-+
-+/**
-+ * Блок «Доставка ApiShip» на вкладке «Заказ» страницы просмотра заказа в админке
-+ * (событие main:OnAdminSaleOrderViewDraggable). Показывает связь с заказом ApiShip, историю статусов,
-+ * журнал вебхуков и кнопку «Создать заказ в ApiShip», если заказ ещё не создан.
-+ */
-+class OrderViewBlock
-+{
-+    public const BLOCK_CODE = 'beeralex_apiship_order';
-+    public const BLOCK_SET = 'BeeralexApiship';
-+
-+    /** Обработчик события: описывает набор блоков и их колбэки. */
-+    public static function onInit(): array
-+    {
-+        return [
-+            'BLOCKSET'        => static::BLOCK_SET,
-+            'getScripts'      => [static::class, 'getScripts'],
-+            'getBlocksBrief'  => [static::class, 'getBlocksBrief'],
-+            'getBlockContent' => [static::class, 'getBlockContent'],
-+        ];
-+    }
-+
-+    /** @param array<string,mixed> $args */
-+    public static function getBlocksBrief(array $args): array
-+    {
-+        return static::order($args) !== null ? [static::BLOCK_CODE => ['TITLE' => 'Доставка ApiShip']] : [];
-+    }
-+
-+    /** @param array<string,mixed> $args */
-+    public static function getScripts(array $args): string
-+    {
-+        return static::order($args) !== null ? (new OrderInfoRenderer())->scripts() : '';
-+    }
-+
-+    /** @param array<string,mixed> $args */
-+    public static function getBlockContent(string $blockCode, string $selectedTab, array $args): string
-+    {
-+        if ($blockCode !== static::BLOCK_CODE || $selectedTab !== 'tab_order') {
-+            return '';
-+        }
-+
-+        $order = static::order($args);
-+        if ($order === null) {
-+            return '';
-+        }
-+
-+        try {
-+            $orderId = (int)$order->getId();
-+            $info = \service(OrderInfoReader::class)->read($orderId);
-+            $marker = \service(OrderErrorMarker::class);
-+
-+            return (new OrderInfoRenderer())->render(
-+                $info,
-+                $orderId,
-+                $marker->getError($order),
-+                $info['order'] === null && OrderAccess::canCreateOrder()
-+            );
-+        } catch (\Throwable $e) {
-+            \AddMessage2Log('ApiShip: не удалось показать блок заказа: ' . $e->getMessage(), 'beeralex.apiship');
-+
-+            return '<p style="color:#c00">Не удалось загрузить данные ApiShip: ' . htmlspecialcharsbx($e->getMessage()) . '</p>';
-+        }
-+    }
-+
-+    /**
-+     * Заказ, для которого показываем блок: сохранённый, с доставкой ApiShip или уже созданным заказом ApiShip
-+     * (доставку могли поменять после создания). Иначе null — блока нет.
-+     *
-+     * @param array<string,mixed> $args
-+     */
-+    protected static function order(array $args): ?Order
-+    {
-+        $order = $args['ORDER'] ?? null;
-+        if (!$order instanceof Order || (int)$order->getId() <= 0) {
-+            return null;
-+        }
-+
-+        if (ShipmentLocator::findApiShipShipment($order) !== null) {
-+            return $order;
-+        }
-+
-+        return \service(OrderRepository::class)->getApiShipOrderId((int)$order->getId()) !== null ? $order : null;
-+    }
-+}
-diff --git a/local/modules/beeralex.apiship/lib/Controllers/OrderController.php b/local/modules/beeralex.apiship/lib/Controllers/OrderController.php
-new file mode 100644
-index 0000000..26b077d
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Controllers/OrderController.php
-@@ -0,0 +1,54 @@
-+<?php
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Controllers;
-+
-+use Beeralex\Apiship\Contracts\OrderServiceContract;
-+use Beeralex\Apiship\Support\OrderAccess;
-+use Bitrix\Main\Engine\ActionFilter\Authentication;
-+use Bitrix\Main\Engine\ActionFilter\Csrf;
-+use Bitrix\Main\Engine\ActionFilter\HttpMethod;
-+use Bitrix\Main\Engine\Controller;
-+use Bitrix\Main\Error;
-+
-+/**
-+ * Ajax-действия над заказом из админки.
-+ * Вызов: BX.ajax.runAction('beeralex:apiship.order.create', {data: {orderId: 123}}).
-+ */
-+class OrderController extends Controller
-+{
-+    public function configureActions(): array
-+    {
-+        return [
-+            'create' => [
-+                'prefilters' => [
-+                    new Authentication(),
-+                    new HttpMethod([HttpMethod::METHOD_POST]),
-+                    new Csrf(),
-+                ],
-+            ],
-+        ];
-+    }
-+
-+    /**
-+     * Создать заказ в ApiShip для заказа Bitrix. Идемпотентно: если заказ уже создан, вернёт его ID.
-+     *
-+     * @return array{apiShipOrderId:int}|null
-+     */
-+    public function createAction(int $orderId): ?array
-+    {
-+        if (!OrderAccess::canCreateOrder()) {
-+            $this->addError(new Error('Недостаточно прав для создания заказа в ApiShip', 'ACCESS_DENIED'));
-+            return null;
-+        }
-+
-+        try {
-+            $result = \service(OrderServiceContract::class)->createForBitrixOrder($orderId);
-+        } catch (\Throwable $e) {
-+            $this->addError(new Error($e->getMessage(), 'APISHIP_CREATE_FAILED'));
-+            return null;
-+        }
-+
-+        return ['apiShipOrderId' => (int)$result->orderId];
-+    }
-+}
-diff --git a/local/modules/beeralex.apiship/lib/Dto/CreateOrderDto.php b/local/modules/beeralex.apiship/lib/Dto/CreateOrderDto.php
-index 0c5020c..9c1c2a2 100644
---- a/local/modules/beeralex.apiship/lib/Dto/CreateOrderDto.php
-+++ b/local/modules/beeralex.apiship/lib/Dto/CreateOrderDto.php
-@@ -101,7 +101,7 @@ class CreateOrderDto
-             deliveryDate: static::nullableString($data['deliveryDate'] ?? null),
-             deliveryTimeStart: static::nullableString($data['deliveryTimeStart'] ?? null),
-             deliveryTimeEnd: static::nullableString($data['deliveryTimeEnd'] ?? null),
--            cost: $data['cost'] instanceof CostDto ? $data['cost'] : CostDto::make((array)($data['cost'] ?? [])),
-+            cost: ($data['cost'] ?? null) instanceof CostDto ? $data['cost'] : CostDto::make((array)($data['cost'] ?? [])),
-             sender: static::contact($data['sender'] ?? []),
-             recipient: static::contact($data['recipient'] ?? []),
-             returnAddress: empty($data['returnAddress']) ? null : static::contact($data['returnAddress']),
-diff --git a/local/modules/beeralex.apiship/lib/Repository/OrderRepository.php b/local/modules/beeralex.apiship/lib/Repository/OrderRepository.php
-index 811862e..00b5bd6 100644
---- a/local/modules/beeralex.apiship/lib/Repository/OrderRepository.php
-+++ b/local/modules/beeralex.apiship/lib/Repository/OrderRepository.php
-@@ -63,6 +63,30 @@ class OrderRepository extends Repository
-         return $row ? (int)$row['APISHIP_ORDER_ID'] : null;
+ | PROVIDER | Источник | Что в ответе |
+ |---|---|---|
+ | `bitrix` | `Beeralex\Core\Service\LocationService::find()` | `id`, `code`, `name`, `fullName`, `type`, `path` |
+@@ -16,7 +18,6 @@
+ | `QUERY` | | строка поиска (теги вырезаются, до 100 символов) |
+ | `COUNT` | `7` | от 1 до 20 |
+ | `MIN_QUERY_LENGTH` | `2` | более короткий запрос возвращает пустой список без обращения к источнику |
+-| `RESOLVE_BITRIX` | `N` | только DaData: по каждому результату определить `code` локации Bitrix через `BitrixLocationResolver`. Это по одному запросу к DaData на результат (кешируется резолвером) |
+ | `DADATA_FILTER` | `Y` | убрать «территории» (СНТ, ГСК и т.п.) через `LocationSuggestionFilter` |
+ | `DADATA_FROM_BOUND` / `DADATA_TO_BOUND` | `city` / `settlement` | уровни поиска DaData |
+ | `DADATA_COUNTRY` | пусто | ISO-код страны, например `RU` |
+@@ -33,11 +34,10 @@
+ $APPLICATION->IncludeComponent('beeralex:location', '.default', [
+     'PROVIDER' => 'dadata',
+     'QUERY' => $query,
+-    'RESOLVE_BITRIX' => 'N',
+ ]);
+ ```
+ 
+-В `$arResult`: `PROVIDER`, `RESOLVED`, `QUERY`, `ITEMS` (ключи элементов в `UPPER_SNAKE_CASE`), `ERRORS`
++В `$arResult`: `PROVIDER`, `QUERY`, `ITEMS` (ключи элементов в `UPPER_SNAKE_CASE`), `ERRORS`
+ (`[['CODE' => ..., 'MESSAGE' => ...]]`). Пример шаблона с записью в `ApiResult` —
+ `local/templates/.default/components/beeralex/location/.default`.
+ 
+@@ -46,12 +46,12 @@ $APPLICATION->IncludeComponent('beeralex:location', '.default', [
+ ```js
+ BX.ajax.runComponentAction('beeralex:location', 'search', {
+     mode: 'ajax',
+-    data: {query: 'мыти', provider: 'dadata', count: 7, resolve: 'N'},
++    data: {query: 'мыти', provider: 'dadata', count: 7},
+ }).then(r => r.data.items)
+ ```
+ 
+-Ответ: `{provider, resolved, items: [...]}`, ключи элементов в `camelCase`. Клиент может выбрать только провайдера из
+-белого списка, `count` до 20 и `resolve`.
++Ответ: `{provider, items: [...]}`, ключи элементов в `camelCase`. Клиент может выбрать только провайдера из
++белого списка и `count` до 20.
+ 
+ ## Новый провайдер
+ 
+diff --git a/local/components/beeralex/location/ajax.php b/local/components/beeralex/location/ajax.php
+index 787ed20..22d675b 100644
+--- a/local/components/beeralex/location/ajax.php
++++ b/local/components/beeralex/location/ajax.php
+@@ -17,11 +17,11 @@ require_once __DIR__ . '/lib/autoload.php';
+  *
+  * BX.ajax.runComponentAction('beeralex:location', 'search', {
+  *     mode: 'ajax',
+- *     data: {query: 'мыти', provider: 'dadata', count: 7, resolve: 'N'}
++ *     data: {query: 'мыти', provider: 'dadata', count: 7}
+  * })
+  *
+  * Параметры ограничены на сервере (LocationSearchParams): провайдер из белого списка, не более
+- * 20 результатов, запрос до 100 символов. Резолв в локацию Bitrix включается только параметром resolve=Y.
++ * 20 результатов, запрос до 100 символов.
+  */
+ class BeeralexLocationController extends Controller
+ {
+@@ -37,13 +37,12 @@ class BeeralexLocationController extends Controller
+         ];
      }
  
-+    /**
-+     * Данные для карточки заказа в админке (без REQUEST_JSON — он тяжёлый и там не нужен).
-+     *
-+     * @return array<string,mixed>|null
-+     */
-+    public function findByBitrixOrderId(int $bitrixOrderId): ?array
-+    {
-+        $row = $this->getList([
-+            'select' => [
-+                'ID', 'BITRIX_ORDER_ID', 'APISHIP_ORDER_ID', 'PROVIDER_KEY', 'TARIFF_ID', 'PROVIDER_CONNECT_ID',
-+                'PICKUP_TYPE', 'DELIVERY_TYPE', 'POINT_IN_ID', 'POINT_OUT_ID', 'WEIGHT',
-+                'ASSESSED_COST', 'COD_COST', 'DELIVERY_COST', 'PICKUP_DATE', 'DELIVERY_DATE',
-+                'PROVIDER_NUMBER', 'CLIENT_NUMBER', 'BARCODE', 'ADDITIONAL_PROVIDER_NUMBER', 'RETURN_PROVIDER_NUMBER',
-+                'CHECK_URL', 'TRACKING_URL', 'STATUS_KEY', 'STATUS_NAME', 'STATUS_DATE',
-+                'PLANNED_DELIVERY_DATE', 'PLANNED_DELIVERY_TIME_START', 'PLANNED_DELIVERY_TIME_END',
-+                'PLANNED_DELIVERY_CHANGED', 'APISHIP_CREATED_AT', 'CREATED_AT', 'UPDATED_AT', 'STATUS',
-+            ],
-+            'filter' => ['=BITRIX_ORDER_ID' => $bitrixOrderId],
-+            'limit'  => 1,
-+        ])->fetch();
-+
-+        return $row ?: null;
-+    }
-+
-     public function markCancelled(int $apiShipOrderId): void
+-    public function searchAction(string $query = '', string $provider = '', int $count = 0, string $resolve = 'N'): ?array
++    public function searchAction(string $query = '', string $provider = '', int $count = 0): ?array
      {
-         $row = $this->one(['=APISHIP_ORDER_ID' => $apiShipOrderId], ['ID']);
-diff --git a/local/modules/beeralex.apiship/lib/Repository/StatusLogRepository.php b/local/modules/beeralex.apiship/lib/Repository/StatusLogRepository.php
-index cc65f69..97a9717 100644
---- a/local/modules/beeralex.apiship/lib/Repository/StatusLogRepository.php
-+++ b/local/modules/beeralex.apiship/lib/Repository/StatusLogRepository.php
-@@ -42,4 +42,22 @@ class StatusLogRepository extends Repository
-             'CREATED'              => DateHelper::toDateTime($event->statusCreated),
+         $params = LocationSearchParams::fromArray([
+             'PROVIDER'       => $provider,
+             'QUERY'          => $query,
+             'COUNT'          => $count,
+-            'RESOLVE_BITRIX' => $resolve,
          ]);
-     }
-+
-+    /**
-+     * История статусов заказа Bitrix, новые сверху.
-+     *
-+     * @return array<int,array<string,mixed>>
-+     */
-+    public function getHistory(int $bitrixOrderId, int $limit = 50): array
-+    {
-+        return $this->getList([
-+            'select' => [
-+                'ID', 'STATUS_KEY', 'STATUS_NAME', 'DESCRIPTION', 'ERROR_CODE',
-+                'PROVIDER_NAME', 'PROVIDER_DESCRIPTION', 'CREATED_PROVIDER', 'CREATED', 'CREATED_AT',
-+            ],
-+            'filter' => ['=BITRIX_ORDER_ID' => $bitrixOrderId],
-+            'order'  => ['ID' => 'DESC'],
-+            'limit'  => max(1, $limit),
-+        ])->fetchAll();
-+    }
- }
-diff --git a/local/modules/beeralex.apiship/lib/Repository/WebhookLogRepository.php b/local/modules/beeralex.apiship/lib/Repository/WebhookLogRepository.php
-index de08863..c8c0842 100644
---- a/local/modules/beeralex.apiship/lib/Repository/WebhookLogRepository.php
-+++ b/local/modules/beeralex.apiship/lib/Repository/WebhookLogRepository.php
-@@ -90,4 +90,19 @@ class WebhookLogRepository extends Repository
  
-         return $event->type . ':' . $event->orderId . ':' . $event->statusKey . ':' . md5($rawBody);
+         $result = $this->getSearchService()->safeSearch($params);
+@@ -57,7 +56,6 @@ class BeeralexLocationController extends Controller
+ 
+         return [
+             'provider' => $result['provider'],
+-            'resolved' => $result['resolved'],
+             'items'    => $result['items'],
+         ];
      }
-+
-+    /**
-+     * Журнал вебхуков по заказу ApiShip, новые сверху. RAW_BODY не выбирается: он большой.
-+     *
-+     * @return array<int,array<string,mixed>>
-+     */
-+    public function getByApiShipOrderId(int $apiShipOrderId, int $limit = 50): array
-+    {
-+        return $this->getList([
-+            'select' => ['ID', 'EVENT_ID', 'EVENT_TYPE', 'PROCESSED', 'ERROR_MESSAGE', 'CREATED_AT'],
-+            'filter' => ['=APISHIP_ORDER_ID' => $apiShipOrderId],
-+            'order'  => ['ID' => 'DESC'],
-+            'limit'  => max(1, $limit),
-+        ])->fetchAll();
-+    }
- }
-diff --git a/local/modules/beeralex.apiship/lib/Service/OrderService.php b/local/modules/beeralex.apiship/lib/Service/OrderService.php
-index 20b2409..fac8108 100644
---- a/local/modules/beeralex.apiship/lib/Service/OrderService.php
-+++ b/local/modules/beeralex.apiship/lib/Service/OrderService.php
-@@ -17,6 +17,7 @@ use Beeralex\Apiship\Support\CalculatedTariffStore;
- use Beeralex\Apiship\Support\CodResolver;
- use Beeralex\Apiship\Support\Concerns\ConvertsUnits;
- use Beeralex\Apiship\Support\Concerns\ReadsOrderProperties;
-+use Beeralex\Apiship\Support\OrderErrorMarker;
- use Beeralex\Apiship\Support\OrderItemsMapper;
- use Beeralex\Apiship\Support\OrderRequestBuilder;
- use Beeralex\Apiship\Enum\DeliveryType;
-@@ -43,6 +44,7 @@ class OrderService implements OrderServiceContract
-         protected readonly OrderItemsMapper $itemsMapper,
-         protected readonly RecipientReader $recipientReader,
-         protected readonly CalculatedTariffStore $tariffStore,
-+        protected readonly OrderErrorMarker $errorMarker,
+diff --git a/local/components/beeralex/location/lib/LocationItem.php b/local/components/beeralex/location/lib/LocationItem.php
+index 7367767..d6ba07a 100644
+--- a/local/components/beeralex/location/lib/LocationItem.php
++++ b/local/components/beeralex/location/lib/LocationItem.php
+@@ -15,8 +15,8 @@ final class LocationItem
+     /**
+      * @param string $provider bitrix|dadata
+      * @param ?string $id ID локации Bitrix (для DaData — null)
+-     * @param ?string $code код локации Bitrix; у DaData заполняется только при включённом резолве
+-     * @param ?string $unrestrictedValue полный адрес одной строкой (DaData), по нему резолвится локация Bitrix
++     * @param ?string $code код локации Bitrix (только у провайдера bitrix)
++     * @param ?string $unrestrictedValue полный адрес одной строкой (DaData)
+      * @param ?string $type country|region|subregion|city|village
+      * @param string[] $path вышестоящие уровни от крупного к мелкому, без самой локации
+      * @param ?string $guid ФИАС-идентификатор населённого пункта (для ApiShip это cityGuid)
+@@ -52,14 +52,6 @@ final class LocationItem
+         public readonly ?int $capitalMarker = null,
      ) {}
  
-     public function create(CreateOrderDto $dto): OrderResultDto
-@@ -113,9 +115,16 @@ class OrderService implements OrderServiceContract
-         $shipment = ShipmentLocator::findApiShipShipment($order)
-             ?? throw new ApiShipValidationException("В заказе #{$bitrixOrderId} нет доставки ApiShip");
+-    public function withCode(?string $code): static
+-    {
+-        $vars = get_object_vars($this);
+-        $vars['code'] = $code;
+-
+-        return new static(...$vars);
+-    }
+-
+     /** @return array<string,mixed> camelCase, вложенные уровни — массивами */
+     public function toArray(): array
+     {
+diff --git a/local/components/beeralex/location/lib/LocationSearchParams.php b/local/components/beeralex/location/lib/LocationSearchParams.php
+index cdb35c0..f62950c 100644
+--- a/local/components/beeralex/location/lib/LocationSearchParams.php
++++ b/local/components/beeralex/location/lib/LocationSearchParams.php
+@@ -15,13 +15,12 @@ final class LocationSearchParams
  
--        $result = $this->create($this->collectDto($order, $shipment));
-+        try {
-+            $result = $this->create($this->collectDto($order, $shipment));
-+        } catch (\Throwable $e) {
-+            // ошибку видно менеджеру в карточке и списке заказов, а не только в логе
-+            $this->errorMarker->mark($order, $e->getMessage());
-+            throw $e;
-+        }
+     public const MAX_QUERY_LENGTH = 100;
+     public const MAX_COUNT = 20;
+-    private const CACHE_VERSION = 'v1';
++    private const CACHE_VERSION = 'v2';
  
-         if ($result->orderId > 0) {
-+            $this->errorMarker->clear($order);
-             $this->writeTrackingNumber($order, $shipment, $result->orderId);
-         }
+     public function __construct(
+         public readonly string $provider,
+         public readonly string $query,
+         public readonly int $limit,
+-        public readonly bool $resolveBitrix,
+         public readonly bool $dadataFilter,
+         public readonly string $fromBound,
+         public readonly string $toBound,
+@@ -31,7 +30,7 @@ final class LocationSearchParams
+     ) {}
  
-diff --git a/local/modules/beeralex.apiship/lib/Support/DateHelper.php b/local/modules/beeralex.apiship/lib/Support/DateHelper.php
-index ac49fab..6658d5d 100644
---- a/local/modules/beeralex.apiship/lib/Support/DateHelper.php
-+++ b/local/modules/beeralex.apiship/lib/Support/DateHelper.php
-@@ -25,6 +25,18 @@ class DateHelper
-         return $ts !== false ? DateTime::createFromTimestamp($ts) : null;
+     /**
+-     * @param array<string,mixed> $p ключи как у параметров компонента: PROVIDER, QUERY, COUNT, RESOLVE_BITRIX, ...
++     * @param array<string,mixed> $p ключи как у параметров компонента: PROVIDER, QUERY, COUNT, DADATA_FILTER, ...
+      */
+     public static function fromArray(array $p): self
+     {
+@@ -42,7 +41,6 @@ final class LocationSearchParams
+             provider: in_array($provider, self::PROVIDERS, true) ? $provider : 'bitrix',
+             query: self::normalizeQuery((string)($p['QUERY'] ?? '')),
+             limit: max(1, min(self::MAX_COUNT, (int)($p['COUNT'] ?? 7) ?: 7)),
+-            resolveBitrix: self::flag($p['RESOLVE_BITRIX'] ?? false),
+             dadataFilter: self::flag($p['DADATA_FILTER'] ?? true),
+             fromBound: self::bound($p['DADATA_FROM_BOUND'] ?? null, 'city'),
+             toBound: self::bound($p['DADATA_TO_BOUND'] ?? null, 'settlement'),
+@@ -61,7 +59,7 @@ final class LocationSearchParams
+     public function cacheKey(): string
+     {
+         return 'loc_' . self::CACHE_VERSION . '_' . md5(json_encode([
+-            $this->provider, mb_strtolower($this->query), $this->limit, $this->resolveBitrix,
++            $this->provider, mb_strtolower($this->query), $this->limit,
+             $this->dadataFilter, $this->fromBound, $this->toBound, $this->country,
+         ], JSON_UNESCAPED_UNICODE));
+     }
+diff --git a/local/components/beeralex/location/lib/LocationSearchService.php b/local/components/beeralex/location/lib/LocationSearchService.php
+index 90c7a58..dbfb95f 100644
+--- a/local/components/beeralex/location/lib/LocationSearchService.php
++++ b/local/components/beeralex/location/lib/LocationSearchService.php
+@@ -7,22 +7,20 @@ namespace Beeralex\Components\Location;
+ use Bitrix\Main\Loader;
+ 
+ /**
+- * Поиск локаций: выбор провайдера, необязательный резолв в локацию Bitrix, кеш.
++ * Поиск локаций: выбор провайдера и кеш.
+  * Общий для class.php (компонент) и ajax.php (контроллер), чтобы вели себя одинаково.
+  */
+ class LocationSearchService
+ {
+     /**
+      * @param array<string,callable(LocationSearchParams):LocationProvider> $providerFactories код => фабрика
+-     * @param callable():object $resolverFactory отдаёт BitrixLocationResolverContract (метод getBitrixLocationByAddress)
+      */
+     public function __construct(
+         protected readonly array $providerFactories,
+-        protected readonly mixed $resolverFactory,
+         protected readonly ?LocationSearchCache $cache = null,
+     ) {}
+ 
+-    /** Сборка по умолчанию: локации Bitrix из beeralex.core, DaData и резолвер из beeralex.catalog. */
++    /** Сборка по умолчанию: локации Bitrix из beeralex.core и DaData из beeralex.catalog. */
+     public static function createDefault(): static
+     {
+         return new static(
+@@ -49,23 +47,18 @@ class LocationSearchService
+                     );
+                 },
+             ],
+-            static function (): object {
+-                static::requireCatalog();
+-
+-                return \service(\Beeralex\Catalog\Location\Contracts\BitrixLocationResolverContract::class);
+-            },
+             new BitrixLocationSearchCache()
+         );
      }
  
-+    /**
-+     * Значение ORM-поля (Date/DateTime) -> строка для вывода в админке. Пусто -> null.
-+     */
-+    public static function format(mixed $value, bool $withTime = true): ?string
-+    {
-+        if ($value instanceof Date) {
-+            return $value->format($withTime && $value instanceof DateTime ? 'd.m.Y H:i' : 'd.m.Y');
-+        }
-+
-+        return is_string($value) && trim($value) !== '' ? $value : null;
-+    }
-+
      /**
-      * "YYYY-MM-DD" -> Bitrix Date. Пусто/мусор -> null.
+-     * @return array{provider:string, resolved:bool, items:array<int,array<string,mixed>>}
++     * @return array{provider:string, items:array<int,array<string,mixed>>}
+      * @throws LocationSearchException
       */
-diff --git a/local/modules/beeralex.apiship/lib/Support/OrderAccess.php b/local/modules/beeralex.apiship/lib/Support/OrderAccess.php
-new file mode 100644
-index 0000000..3e3d295
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Support/OrderAccess.php
-@@ -0,0 +1,26 @@
-+<?php
-+
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Support;
-+
-+use Bitrix\Main\Engine\CurrentUser;
-+
-+/**
-+ * Права на действия модуля в карточке заказа админки.
-+ */
-+class OrderAccess
-+{
-+    /** Минимальный уровень доступа к модулю «Магазин» для создания заказа в ApiShip (U — работа с заказами). */
-+    protected const MIN_SALE_RIGHT = 'U';
-+
-+    public static function canCreateOrder(): bool
-+    {
-+        $user = CurrentUser::get();
-+        if ($user->isAdmin()) {
-+            return true;
-+        }
-+
-+        return (string)$GLOBALS['APPLICATION']->GetGroupRight('sale') >= static::MIN_SALE_RIGHT;
-+    }
-+}
-diff --git a/local/modules/beeralex.apiship/lib/Support/OrderErrorMarker.php b/local/modules/beeralex.apiship/lib/Support/OrderErrorMarker.php
-new file mode 100644
-index 0000000..54df887
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Support/OrderErrorMarker.php
-@@ -0,0 +1,102 @@
-+<?php
-+
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Support;
-+
-+use Bitrix\Sale\Internals\OrderTable;
-+use Bitrix\Sale\Order;
-+use Bitrix\Sale\Registry;
-+use Bitrix\Sale\Result;
-+use Bitrix\Sale\ResultError;
-+
-+/**
-+ * Помечает заказ Bitrix проблемным, если отправить его в ApiShip не удалось: заказ получает
-+ * отметку (MARKED / REASON_MARKED) и маркер в блоке «Проблемы» карточки заказа.
-+ * Так менеджер видит ошибку в списке заказов, а не только в логе.
-+ *
-+ * Повторяет то, что делает сам Order::save() при наличии маркеров: saveMarkers() и обновление
-+ * MARKED/REASON_MARKED напрямую в таблице (без пересохранения заказа и его событий).
-+ * Снимаются только отметки, поставленные этим классом (причина начинается с REASON_PREFIX).
-+ */
-+class OrderErrorMarker
-+{
-+    public const REASON_PREFIX = 'ApiShip: ';
-+    public const ERROR_CODE = 'APISHIP_CREATE_FAILED';
-+
-+    /** Длина поля REASON_MARKED в b_sale_order. */
-+    protected const REASON_MAX_LENGTH = 255;
-+
-+    public function mark(Order $order, string $message): void
-+    {
-+        $reason = static::REASON_PREFIX . $message;
-+
-+        // тот же текст уже записан предыдущей попыткой — не плодим дубли маркеров
-+        if ($this->isMarkedWith($order, $reason)) {
-+            return;
-+        }
-+
-+        try {
-+            $this->addMarker($order, $reason);
-+        } catch (\Throwable $e) {
-+            \AddMessage2Log('ApiShip: не удалось добавить маркер заказа: ' . $e->getMessage(), 'beeralex.apiship');
-+        }
-+
-+        try {
-+            OrderTable::update((int)$order->getId(), [
-+                'MARKED'        => 'Y',
-+                'REASON_MARKED' => mb_substr($reason, 0, static::REASON_MAX_LENGTH),
-+            ]);
-+        } catch (\Throwable $e) {
-+            \AddMessage2Log('ApiShip: не удалось пометить заказ: ' . $e->getMessage(), 'beeralex.apiship');
-+        }
-+    }
-+
-+    /**
-+     * Снимает отметку, если её поставили мы. Маркеры в блоке «Проблемы» закрываются там же
-+     * менеджером ("Исправлено"): их автоматическое удаление зависит от версии ядра sale.
-+     */
-+    public function clear(Order $order): void
-+    {
-+        if (!$this->isOurs($order)) {
-+            return;
-+        }
-+
-+        try {
-+            OrderTable::update((int)$order->getId(), ['MARKED' => 'N', 'REASON_MARKED' => null]);
-+        } catch (\Throwable $e) {
-+            \AddMessage2Log('ApiShip: не удалось снять отметку с заказа: ' . $e->getMessage(), 'beeralex.apiship');
-+        }
-+    }
-+
-+    /** Текст последней ошибки, которую поставили мы (без префикса); иначе null. */
-+    public function getError(Order $order): ?string
-+    {
-+        return $this->isOurs($order)
-+            ? substr((string)$order->getField('REASON_MARKED'), strlen(static::REASON_PREFIX))
-+            : null;
-+    }
-+
-+    protected function addMarker(Order $order, string $reason): void
-+    {
-+        $markerClass = Registry::getInstance($order::getRegistryType())->getEntityMarkerClassName();
-+
-+        $result = new Result();
-+        $result->addError(new ResultError($reason, static::ERROR_CODE));
-+
-+        $markerClass::addMarker($order, $order, $result);
-+        $markerClass::saveMarkers($order);
-+    }
-+
-+    protected function isOurs(Order $order): bool
-+    {
-+        return (string)$order->getField('MARKED') === 'Y'
-+            && str_starts_with((string)$order->getField('REASON_MARKED'), static::REASON_PREFIX);
-+    }
-+
-+    protected function isMarkedWith(Order $order, string $reason): bool
-+    {
-+        return $this->isOurs($order)
-+            && (string)$order->getField('REASON_MARKED') === mb_substr($reason, 0, static::REASON_MAX_LENGTH);
-+    }
-+}
-diff --git a/local/modules/beeralex.apiship/lib/Support/OrderInfoReader.php b/local/modules/beeralex.apiship/lib/Support/OrderInfoReader.php
-new file mode 100644
-index 0000000..2732206
---- /dev/null
-+++ b/local/modules/beeralex.apiship/lib/Support/OrderInfoReader.php
-@@ -0,0 +1,68 @@
-+<?php
-+
-+declare(strict_types=1);
-+
-+namespace Beeralex\Apiship\Support;
-+
-+use Beeralex\Apiship\Repository\OrderRepository;
-+use Beeralex\Apiship\Repository\StatusLogRepository;
-+use Beeralex\Apiship\Repository\WebhookLogRepository;
-+
-+/**
-+ * Собирает для карточки заказа в админке всё, что модуль знает про заказ ApiShip:
-+ * связь с заказом, историю статусов и журнал вебхуков. Даты приходят уже строками.
-+ */
-+class OrderInfoReader
-+{
-+    public function __construct(
-+        protected readonly OrderRepository $orders,
-+        protected readonly StatusLogRepository $statuses,
-+        protected readonly WebhookLogRepository $webhooks,
-+    ) {}
-+
-+    /**
-+     * @return array{order: ?array<string,mixed>, statuses: array<int,array<string,mixed>>, webhooks: array<int,array<string,mixed>>}
-+     */
-+    public function read(int $bitrixOrderId, int $limit = 30): array
-+    {
-+        $order = $this->orders->findByBitrixOrderId($bitrixOrderId);
-+        if ($order === null) {
-+            return ['order' => null, 'statuses' => [], 'webhooks' => []];
-+        }
-+
-+        $apiShipOrderId = (int)$order['APISHIP_ORDER_ID'];
-+
-+        return [
-+            'order'    => $this->formatDates(
-+                $order,
-+                ['STATUS_DATE', 'APISHIP_CREATED_AT', 'CREATED_AT', 'UPDATED_AT', 'PICKUP_DATE', 'DELIVERY_DATE', 'PLANNED_DELIVERY_DATE'],
-+                ['PICKUP_DATE', 'DELIVERY_DATE', 'PLANNED_DELIVERY_DATE']
-+            ),
-+            'statuses' => array_map(
-+                fn(array $row) => $this->formatDates($row, ['CREATED', 'CREATED_PROVIDER', 'CREATED_AT']),
-+                $this->statuses->getHistory($bitrixOrderId, $limit)
-+            ),
-+            'webhooks' => array_map(
-+                fn(array $row) => $this->formatDates($row, ['CREATED_AT']),
-+                $this->webhooks->getByApiShipOrderId($apiShipOrderId, $limit)
-+            ),
-+        ];
-+    }
-+
-+    /**
-+     * @param array<string,mixed> $row
-+     * @param string[] $columns
-+     * @param string[] $dateOnly колонки, где время не нужно
-+     * @return array<string,mixed>
-+     */
-+    protected function formatDates(array $row, array $columns, array $dateOnly = []): array
-+    {
-+        foreach ($columns as $column) {
-+            if (array_key_exists($column, $row)) {
-+                $row[$column] = DateHelper::format($row[$column], !in_array($column, $dateOnly, true));
-+            }
-+        }
-+
-+        return $row;
-+    }
-+}
+     public function search(LocationSearchParams $params): array
+     {
+         if (!$params->hasQuery()) {
+-            return ['provider' => $params->provider, 'resolved' => false, 'items' => []];
++            return ['provider' => $params->provider, 'items' => []];
+         }
+ 
+         $useCache = $this->cache !== null && $params->cacheTime > 0;
+@@ -82,15 +75,8 @@ class LocationSearchService
+         $provider = $factory($params);
+         $items = $provider->search($params->query, $params->limit);
+ 
+-        // локации Bitrix уже с кодом; для остальных резолв включается отдельным параметром
+-        $resolved = $params->resolveBitrix && $provider->code() !== 'bitrix';
+-        if ($resolved) {
+-            $items = $this->resolve($items);
+-        }
+-
+         $result = [
+             'provider' => $provider->code(),
+-            'resolved' => $resolved,
+             'items'    => array_map(static fn(LocationItem $i) => $i->toArray(), $items),
+         ];
+ 
+@@ -104,7 +90,7 @@ class LocationSearchService
+     /**
+      * То же, что search(), но без исключений: ошибки уходят в errors, внутренние детали — в лог.
+      *
+-     * @return array{provider:string, resolved:bool, items:array<int,array<string,mixed>>, errors:array<int,array{code:string,message:string}>}
++     * @return array{provider:string, items:array<int,array<string,mixed>>, errors:array<int,array{code:string,message:string}>}
+      */
+     public function safeSearch(LocationSearchParams $params): array
+     {
+@@ -117,7 +103,7 @@ class LocationSearchService
+             $error = ['code' => 'LOCATION_SEARCH_FAILED', 'message' => 'Не удалось выполнить поиск локаций'];
+         }
+ 
+-        return ['provider' => $params->provider, 'resolved' => false, 'items' => [], 'errors' => [$error]];
++        return ['provider' => $params->provider, 'items' => [], 'errors' => [$error]];
+     }
+ 
+     /**
+@@ -140,24 +126,6 @@ class LocationSearchService
+         return $result;
+     }
+ 
+-    /**
+-     * Находит локацию Bitrix по полному адресу из DaData. Резолвер сам кеширует и не бросает исключений.
+-     *
+-     * @param LocationItem[] $items
+-     * @return LocationItem[]
+-     */
+-    protected function resolve(array $items): array
+-    {
+-        $resolver = ($this->resolverFactory)();
+-
+-        return array_map(static function (LocationItem $item) use ($resolver): LocationItem {
+-            $address = $item->unrestrictedValue ?? $item->fullName;
+-            $code = $resolver->getBitrixLocationByAddress($address);
+-
+-            return $item->withCode(is_string($code) && $code !== '' ? $code : null);
+-        }, $items);
+-    }
+-
+     protected static function requireCatalog(): void
+     {
+         if (!Loader::includeModule('beeralex.catalog')) {
+diff --git a/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php b/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
+index 0cffc3d..d2f549b 100644
+--- a/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
++++ b/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
+@@ -10,7 +10,7 @@ use Beeralex\Core\Http\Resources\Resource;
+  *
+  * @property 'bitrix'|'dadata' $provider
+  * @property string|null $id                ID локации Bitrix (у DaData null)
+- * @property string|null $code              Код локации Bitrix; у DaData заполняется только при включённом резолве
++ * @property string|null $code              Код локации Bitrix (только у провайдера bitrix)
+  * @property string $name
+  * @property string $fullName
+  * @property string|null $unrestrictedValue Полный адрес одной строкой (DaData)
+diff --git a/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php b/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
+index 8f5aabe..fbf7ae7 100644
+--- a/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
++++ b/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
+@@ -6,7 +6,6 @@ use Beeralex\Core\Http\Resources\Resource;
+ 
+ /**
+  * @property 'bitrix'|'dadata' $provider
+- * @property bool $resolved Выполнялось ли определение локации Bitrix (поле code у DaData заполнено там, где нашлось)
+  * @property LocationItemDTO[] $items
+  */
+ class LocationSearchDTO extends Resource
+@@ -18,7 +17,6 @@ class LocationSearchDTO extends Resource
+     {
+         return new static([
+             'provider' => (string)($arResult['PROVIDER'] ?? ''),
+-            'resolved' => (bool)($arResult['RESOLVED'] ?? false),
+             'items' => array_map([LocationItemDTO::class, 'make'], $arResult['ITEMS'] ?? []),
+         ]);
+     }
+diff --git a/nuxt/app/types/location.ts b/nuxt/app/types/location.ts
+index 860c562..17615cb 100644
+--- a/nuxt/app/types/location.ts
++++ b/nuxt/app/types/location.ts
+@@ -28,7 +28,7 @@ export interface LocationAreaDTO {
+ export interface LocationItemDTO {
+     provider: LocationProvider,
+     id: string | null,                 // ID локации Bitrix (у DaData null)
+-    code: string | null,               // Код локации Bitrix; у DaData заполнен только при включённом резолве
++    code: string | null,               // Код локации Bitrix (только у провайдера bitrix)
+     name: string,
+     fullName: string,
+     unrestrictedValue: string | null,  // Полный адрес одной строкой (DaData)
+@@ -57,6 +57,5 @@ export interface LocationItemDTO {
+ /** Ответ GET /bitrix/api/v1/location/search?query=... */
+ export interface LocationSearchDTO {
+     provider: LocationProvider,
+-    resolved: boolean,                 // Выполнялось ли определение локации Bitrix
+     items: LocationItemDTO[]
+ }
 -- 
 2.43.0

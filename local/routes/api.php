@@ -10,6 +10,7 @@ use Beeralex\Api\V1\Controllers\ReviewController;
 use Beeralex\Api\V1\Controllers\UserController;
 use Beeralex\Api\V1\Controllers\AuthController;
 use Beeralex\Api\V1\Controllers\FavoriteController;
+use Beeralex\Api\V1\Controllers\LocationController;
 use Beeralex\Api\V1\Controllers\BasketController;
 use Beeralex\Api\V1\Controllers\CheckoutController;
 use Beeralex\Api\V1\Controllers\ContentController;
@@ -78,6 +79,11 @@ return function (RoutingConfigurator $routes): void {
                 $routes->post(
                     'reviews/add',
                     [ReviewController::class, 'store']
+                );
+
+                $routes->get(
+                    'location/search',
+                    [LocationController::class, 'search']
                 );
 
                 $routes->prefix('favorite')->group(function (RoutingConfigurator $routes) {
