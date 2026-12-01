@@ -7,11 +7,13 @@ namespace Beeralex\Api\V1\Controllers;
 use Beeralex\Api\ApiProcessResultTrait;
 use Beeralex\Api\ApiResult;
 use Beeralex\Api\Domain\Basket\BasketDataDTO;
+use Beeralex\Api\Domain\Checkout\Support\CartCouponCookie;
 use Beeralex\Catalog\Service\Basket\BasketFactory;
 use Beeralex\Catalog\Service\Basket\BasketService;
 use Bitrix\Main\Engine\Controller;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Request;
+
 
 /**
  * контроллер корзины, пусть использует basketFacade для действий над добавлением, удалением, получением и т.д.
@@ -135,8 +137,8 @@ class BasketController extends Controller
                 $result = $this->basketService->save();
             }
             if ($result->isSuccess()) {
-                $this->setCookie('cart_coupon', '', time() - 3600);
-                
+                CartCouponCookie::clear();
+
                 $basketData = $this->basketService->getBasketData();
                 $result = \service(ApiResult::class);
                 $result->addPageData(BasketDataDTO::make($basketData), 'basket');
@@ -151,8 +153,8 @@ class BasketController extends Controller
         return $this->process(function () use ($coupon) {
             $result = $this->basketService->applyCoupon($coupon);
             if ($result->isSuccess()) {
-                $this->setCookie('cart_coupon', $coupon, time() + 60 * 60 * 24 * 30);
-                
+                CartCouponCookie::set($coupon);
+
                 $basketData = $this->basketService->getBasketData();
                 $result = \service(ApiResult::class);
                 $result->addPageData(BasketDataDTO::make($basketData), 'basket');
@@ -160,29 +162,5 @@ class BasketController extends Controller
             }
             return $result;
         });
-    }
-
-    /**
-     * Установка куки для SPA режима
-     */
-    private function setCookie(
-        string $name,
-        string $value,
-        int $expires,
-        string $path = '/'
-    ): void {
-        global $APPLICATION;
-
-        $APPLICATION->set_cookie(
-            $name,
-            $value,
-            $expires,
-            $path,
-            false,
-            false, // httpOnly = false для доступа из JS
-            true,  // secure в production
-            false,
-            true   // samesite = strict
-        );
     }
 }

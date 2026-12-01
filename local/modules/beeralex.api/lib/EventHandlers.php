@@ -2,9 +2,9 @@
 
 namespace Beeralex\Api;
 
-use Beeralex\Api\Domain\EventHandlers\CouponHandler;
 use Beeralex\User\Auth\JwtTokenHandler;
 use Beeralex\Api\Domain\Services\CacheInvalidateService;
+use Beeralex\Catalog\CouponHandler;
 use Beeralex\Core\Service\IblockService;
 use Bitrix\Main\Application;
 

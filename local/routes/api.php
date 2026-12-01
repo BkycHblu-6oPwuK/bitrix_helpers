@@ -157,6 +157,33 @@ return function (RoutingConfigurator $routes): void {
                         'create',
                         [CheckoutController::class, 'store']
                     );
+
+                    $routes->prefix('basket')->group(function (RoutingConfigurator $routes) {
+                        $routes->post(
+                            'add/{offerId}',
+                            [CheckoutController::class, 'basketAdd']
+                        );
+                        $routes->post(
+                            'update/{offerId}',
+                            [CheckoutController::class, 'basketUpdate']
+                        );
+                        $routes->post(
+                            'remove/{offerId}',
+                            [CheckoutController::class, 'basketRemove']
+                        );
+                        $routes->post(
+                            'clear',
+                            [CheckoutController::class, 'basketClear']
+                        );
+                    });
+                    $routes->post(
+                        'coupon/apply',
+                        [CheckoutController::class, 'couponApply']
+                    );
+                    $routes->post(
+                        'coupon/remove',
+                        [CheckoutController::class, 'couponRemove']
+                    );
                 });
 
                 $routes->get('altcha/get-challenge', [AltchaController::class, 'getChallenge']);

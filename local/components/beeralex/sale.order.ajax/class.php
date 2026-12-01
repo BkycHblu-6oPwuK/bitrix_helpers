@@ -1,17 +1,13 @@
 <?php
 
-use Beeralex\Api\ApiResult;
-use Beeralex\Api\Domain\Checkout\CheckoutDTOBuilder;
-use Beeralex\Api\Domain\Checkout\DeliveriesBuilder;
-use Beeralex\Api\Domain\Checkout\PaymentsBuilder;
-use Beeralex\Api\Domain\Checkout\PersonTypeBuilder;
-use Beeralex\Catalog\Service\OrderService;
-use Beeralex\User\Auth\AuthCredentialsDto;
-use Beeralex\User\Auth\Contracts\EmailAuthenticatorContract;
-use Beeralex\User\Contracts\UserRepositoryContract;
-use Bitrix\Main\Loader;
-use Bitrix\Main\Security\Sign\Signer;
-use Bitrix\Sale\Order;
+use Beeralex\Api\Domain\Checkout\Traits\ApiCheckout;
+use Beeralex\Api\Domain\Checkout\Traits\BasketActions;
+use Beeralex\Api\Domain\Checkout\Traits\CouponActions;
+use Beeralex\Api\Domain\Checkout\Traits\FillsOrderPropsFromUser;
+use Beeralex\Api\Domain\Checkout\Traits\ProvidesCheckoutBuilders;
+use Beeralex\Api\Domain\Checkout\Traits\RegistersUser;
+use Beeralex\Api\Domain\Checkout\Traits\ResolvesLocation;
+use Beeralex\Api\Domain\Checkout\Traits\ValidatesOrderBeforeSave;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
@@ -19,254 +15,27 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 
 CBitrixComponent::includeComponentClass('bitrix:sale.order.ajax');
 
+/**
+ * Оформление заказа для API. Поведение собрано из трейтов beeralex.api (Domain/Checkout/Traits):
+ * нужна другая регистрация, нет корзины в оформлении — подключите или уберите трейт, см. README там же.
+ */
 class BeeralexSaleOrderAjax extends SaleOrderAjax
 {
-    protected ?DeliveriesBuilder $deliveriesBuilder = null;
-    protected ApiResult $apiResult;
-    protected OrderService $orderService;
-
-    public function executeComponent()
-    {
-        Loader::requireModule('beeralex.catalog');
-        Loader::requireModule('beeralex.user');
-        $this->apiResult = service(ApiResult::class);
-        $this->orderService = service(OrderService::class);
-        $eventManager = \Bitrix\Main\EventManager::getInstance();
-        $eventManager->addEventHandler('sale', 'OnSaleComponentOrderProperties', [$this, 'modifyOrderPropsBeforeDelivery']);
-        parent::executeComponent();
-    }
-
-    /**
-     * Модифицирует свойства заказа перед выбором доставки, заполняя их значениями по умолчанию из данных текущего пользователя.
-     *
-     * @param array $arUserResult Массив с данными заказа и свойствами пользователя.
-     */
-    public function modifyOrderPropsBeforeDelivery(&$arUserResult)
-    {
-        $props = \Bitrix\Sale\Property::getList([
-            'select' => ['ID', 'CODE'],
-            'filter' => ['ID' => array_keys($arUserResult['ORDER_PROP'])]
-        ])->fetchAll();
-        $props = collect($props)
-            ->mapWithKeys(function ($prop) {
-                return [$prop['CODE'] => $prop];
-            });
-        $user = \service(UserRepositoryContract::class)->getCurrentUser();
-
-        // заполняем данные по умолчанию из полей пользователя
-        foreach ($props as $prop) {
-            $val = $arUserResult['ORDER_PROP'][$prop['ID']];
-            switch ($prop['CODE']) {
-                case 'NAME':
-                    if (empty($val)) {
-                        $arUserResult['ORDER_PROP'][$prop['ID']] = $user->getName();
-                    }
-                    break;
-                case 'LAST_NAME':
-                    if (empty($val)) {
-                        $arUserResult['ORDER_PROP'][$prop['ID']] = $user->getLastName();
-                    }
-                    break;
-                case 'EMAIL':
-                    if (empty($val)) {
-                        $arUserResult['ORDER_PROP'][$prop['ID']] = $user->getEmail();
-                    }
-                    break;
-                case 'PHONE':
-                    if (empty($val)) {
-                        $arUserResult['ORDER_PROP'][$prop['ID']] = $user->getPhoneAsString();
-                    }
-                    break;
-                case 'FIO':
-                    if (empty($val)) {
-                        $arUserResult['ORDER_PROP'][$prop['ID']] = $user->getFullName();
-                    }
-                    break;
-            }
-        }
-    }
-
-    /**
-     * Переопределяем чтобы возвращать результат в api формате в виде объекта ApiResult
-     * @param array $result
-     */
-    protected function showAjaxAnswer($result)
-    {
-        foreach (GetModuleEvents("sale", 'OnSaleComponentOrderShowAjaxAnswer', true) as $arEvent)
-            ExecuteModuleEventEx($arEvent, [&$result]);
-
-        if ($result['error']) {
-            $this->apiResult->addError(new \Bitrix\Main\Error($result['error']));
-        } else {
-            $this->apiResult->addPageData($result);
-        }
-    }
+    use ApiCheckout;                // ApiResult вместо JSON, загрузка трейтов, реестр действий
+    use ProvidesCheckoutBuilders;   // билдеры, createOrder, ответ «заказ целиком»
+    use FillsOrderPropsFromUser;    // имя, фамилия, email, телефон из профиля пользователя
+    use ValidatesOrderBeforeSave;   // доставка и оплата выбраны
+    use BasketActions;              // soa-action: basketAdd, basketUpdate, basketRemove, basketClear
+    use CouponActions;              // soa-action: couponApply, couponRemove
+    use ResolvesLocation;           // этап createOrder: выбранная локация -> код локации Bitrix
+    use RegistersUser;              // регистрация покупателя через beeralex.user
 
     protected function prepareResultArray()
     {
-        $this->arResult['JS_DATA'] = (new CheckoutDTOBuilder())
-            ->setOrder($this->order)
-            ->setPaymentsBuilder($this->getPaymentsBuilder($this->order))
-            ->setDeliveriesBuilder($this->deliveriesBuilder)
-            ->setPersonTypeBuilder($this->getPersonTypeBuilder())
-            ->setRules($this->getRequestedRules())
-            ->setProfileId($this->arUserResult['PROFILE_ID'] ?? '')
-            ->setSignedParameters((new Signer())->sign(base64_encode(serialize($this->arParams)), 'sale.order.ajax'))
-            ->setSiteId($this->order->getSiteId())
-            ->build();
+        $builder = $this->checkoutDtoBuilder();
+        // свои билдеры подставляются здесь, например:
+        // $builder->setPaymentsBuilder(new MyPaymentsBuilder($this->arPaySystemServiceAll, 0));
+
+        $this->arResult['JS_DATA'] = $builder->build();
     }
-
-    /**
-     * @param int $userId ID пользователя, для которого создается заказ.
-     */
-    protected function createOrder($userId)
-    {
-        $order = parent::createOrder($userId);
-
-        if ($this->isOrderConfirmed) {
-            if ($shipment = $this->getCurrentShipment($order)) {
-                $this->arResult['DELIVERY'][$shipment->getDeliveryId()] = [
-                    'ID'      => $shipment->getDeliveryId(),
-                    'CHECKED' => true,
-                    'PRICE'   => $order->getDeliveryPrice(),
-                ];
-            }
-        }
-        $this->deliveriesBuilder = $this->getDeliveriesBuilder($order);
-
-        return $order;
-    }
-
-    protected function refreshOrderAjaxAction()
-    {
-        global $USER;
-        $this->order = $this->createOrder($USER->GetID() ? $USER->GetID() : CSaleUser::GetAnonymousUserID());
-        $this->prepareResultArray();
-
-        $this->showAjaxAnswer([
-            'order' => $this->arResult['JS_DATA'],
-        ]);
-    }
-
-    protected function saveOrder($saveToSession = false)
-    {
-        /** @var \Bitrix\Sale\Shipment $shipment */
-        $shipment = collect($this->order->getShipmentCollection()->getNotSystemItems())->first();
-
-        if (
-            $shipment &&
-            $shipment->getDeliveryId() != $this->request->get('DELIVERY_ID')
-        ) {
-            $this->showAjaxAnswer([
-                'error' => 'Выберите службу доставки'
-            ]);
-        }
-        if (empty($this->order->getPaymentCollection())) {
-            $this->showAjaxAnswer([
-                'error' => 'Выберите систему оплаты'
-            ]);
-        }
-
-        parent::saveOrder($saveToSession);
-    }
-
-
-    protected function getOrderProperties()
-    {
-        $propValues = $this->getPropertyValuesFromRequest();
-        $orderProps = collect($this->orderService->getPropertyList($this->order->getPersonTypeId()))
-            ->map(function ($prop) use ($propValues) {
-                return array_merge($prop, ['VALUE' => $propValues[(int)$prop['ID']]]);
-            });
-        return $orderProps;
-    }
-
-    protected function registerAndLogIn($userProps)
-    {
-        $userId = false;
-        $userData = $this->generateUserData($userProps);
-        if (!$userProps['NEW_PASSWORD']) {
-            $userProps['NEW_PASSWORD'] = $userData['NEW_PASSWORD'];
-            $userProps['NEW_PASSWORD_CONFIRM'] = $userData['NEW_PASSWORD_CONFIRM'];
-        }
-        if (!$userProps['GROUP_ID']) {
-            $userProps['GROUP_ID'] = $userData['GROUP_ID'];
-        }
-        try {
-            $authCredentialsDto = $this->makeAuthCredentialsDto($userProps);
-            $emailAuthentificator = service(EmailAuthenticatorContract::class);
-            $result = $emailAuthentificator->register($authCredentialsDto);
-            if (!$result->isSuccess()) {
-                $errors = $result->getErrors();
-                $message = 'При регистрации пользователя произошла ошибка';
-                if (!empty($errors)) {
-                    $message = $errors[0]->getMessage();
-                }
-                $this->showAjaxAnswer([
-                    'error' => $message,
-                ]);
-            }
-            $userId = $result->getData()['userId'];
-        } catch (Exception $e) {
-            $message = 'При регистрации пользователя произошла ошибка';
-            $this->showAjaxAnswer([
-                'error' => $message,
-            ]);
-        }
-        return $userId;
-    }
-
-    protected function makeAuthCredentialsDto(array $userProps): AuthCredentialsDto
-    {
-        $orderProps = $this->getOrderProperties();
-        return new AuthCredentialsDto([
-            'email' => $orderProps['EMAIL']['VALUE'],
-            'phone' => $orderProps['PHONE']['VALUE'],
-            'password' => $userProps['NEW_PASSWORD'],
-            'name' => $orderProps['NAME']['VALUE'],
-            'last_name' => $orderProps['LAST_NAME']['VALUE'],
-            'group' => $userProps['GROUP_ID'],
-        ]);
-    }
-
-    private function getDeliveriesBuilder(\Bitrix\Sale\Order $order): DeliveriesBuilder
-    {
-        $deliveries = collect($this->arResult['DELIVERY'])
-            ->map(function ($delivery, $deliveryId) {
-                $delivery['ID'] = $deliveryId;
-                return $delivery;
-            });
-        return new DeliveriesBuilder(
-            $deliveries,
-            $this->arDeliveryServiceAll,
-            $order
-        );
-    }
-
-    private function getPaymentsBuilder(Order $order): PaymentsBuilder
-    {
-        $paySystemList = $this->arParams['DELIVERY_TO_PAYSYSTEM'] === 'p2d' ? $this->arActivePaySystems : $this->arPaySystemServiceAll;
-        $selectedPayment = $this->getExternalPayment($order);
-        $paymentId = $selectedPayment ? $selectedPayment->getPaymentSystemId() : 0;
-        return new PaymentsBuilder($paySystemList, $paymentId);
-    }
-
-    private function getPersonTypeBuilder(): PersonTypeBuilder
-    {
-        return new PersonTypeBuilder(
-            $this->arResult['PERSON_TYPE'],
-            $this->order->getPersonTypeId() ?? 0
-        );
-    }
-
-    private function getRequestedRules(): bool
-    {
-        return $this->request->get('rules') === 'true';
-    }
-
-    /**
-     * здесь bitrix сносит свойство из альтернативного поля ввода локации, нам это не надо
-     */
-    protected function checkAltLocationProperty(Order $order, $useProfileProperties, array $profileProperties) {}
-    protected function showEmptyBasket() {}
 }

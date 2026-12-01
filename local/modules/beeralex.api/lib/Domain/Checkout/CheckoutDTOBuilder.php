@@ -38,7 +38,7 @@ class CheckoutDTOBuilder
         return $this;
     }
 
-    public function setProfileId(string $profileId): static
+    public function setProfileId(int $profileId): static
     {
         $this->profileId = $profileId;
         return $this;

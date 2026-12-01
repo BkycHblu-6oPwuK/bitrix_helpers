@@ -9,22 +9,31 @@ use Beeralex\Api\ApiResult;
 use Beeralex\Core\Service\FileService;
 use Bitrix\Main\Engine\Controller;
 
+/**
+ * Оформление заказа. Все действия, кроме get, выполняет компонент beeralex:sale.order.ajax через его ajax.php:
+ * контроллер ставит soa-action и параметры в запрос, компонент отвечает через ApiResult.
+ * Действия корзины и купона живут в трейтах beeralex.api (Domain/Checkout/Traits). Все изменяющие запросы
+ * — POST: штатный компонент читает выбор доставки, оплаты и свойства из запроса только при POST.
+ * Локация определяется не действием, а при создании заказа на каждом запросе (трейт ResolvesLocation).
+ */
 class CheckoutController extends Controller
 {
     use ApiProcessResultTrait;
 
     public function configureActions()
     {
+        $public = ['prefilters' => []];
+
         return [
-            'get' => [
-                'prefilters' => [],
-            ],
-            'refresh' => [
-                'prefilters' => [],
-            ],
-            'store' => [
-                'prefilters' => [],
-            ],
+            'get' => $public,
+            'refresh' => $public,
+            'store' => $public,
+            'basketAdd' => $public,
+            'basketUpdate' => $public,
+            'basketRemove' => $public,
+            'basketClear' => $public,
+            'couponApply' => $public,
+            'couponRemove' => $public,
         ];
     }
 
@@ -38,22 +47,61 @@ class CheckoutController extends Controller
 
     public function refreshAction()
     {
-        return $this->process(function () {
-            $request = $this->getRequest();
-            $request->set('via_ajax', 'Y');
-            $request->set('soa-action', 'refreshOrderAjax');
-            \service(FileService::class)->includeFile('ajax', [], '/local/components/beeralex/sale.order.ajax/');
-            return \service(ApiResult::class);
-        });
+        return $this->runOrderAction('refreshOrderAjax');
     }
 
     public function storeAction()
     {
-        return $this->process(function () {
+        return $this->runOrderAction('saveOrderAjax');
+    }
+
+    public function basketAddAction(int $offerId, int $quantity = 1)
+    {
+        return $this->runOrderAction('basketAdd', ['offerId' => $offerId, 'quantity' => $quantity]);
+    }
+
+    public function basketUpdateAction(int $offerId, int $quantity)
+    {
+        return $this->runOrderAction('basketUpdate', ['offerId' => $offerId, 'quantity' => $quantity]);
+    }
+
+    public function basketRemoveAction(int $offerId)
+    {
+        return $this->runOrderAction('basketRemove', ['offerId' => $offerId]);
+    }
+
+    public function basketClearAction()
+    {
+        return $this->runOrderAction('basketClear');
+    }
+
+    public function couponApplyAction(string $coupon)
+    {
+        return $this->runOrderAction('couponApply', ['coupon' => $coupon]);
+    }
+
+    public function couponRemoveAction()
+    {
+        return $this->runOrderAction('couponRemove');
+    }
+
+    /**
+     * Выполняет действие компонента оформления. Параметры кладутся в запрос явно: компонент читает их
+     * из $request, а привязанные аргументы действия там могут отсутствовать (например, при JSON-теле).
+     *
+     * @param array<string,scalar> $params
+     */
+    protected function runOrderAction(string $action, array $params = [])
+    {
+        return $this->process(function () use ($action, $params) {
             $request = $this->getRequest();
+            foreach ($params as $name => $value) {
+                $request->set($name, $value);
+            }
             $request->set('via_ajax', 'Y');
-            $request->set('soa-action', 'saveOrderAjax');
+            $request->set('soa-action', $action);
             \service(FileService::class)->includeFile('ajax', [], '/local/components/beeralex/sale.order.ajax/');
+
             return \service(ApiResult::class);
         });
     }

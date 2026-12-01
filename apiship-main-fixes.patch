@@ -1,403 +1,742 @@
-From 8260d28bad09683644e1b8369fa4c05dc868ce0c Mon Sep 17 00:00:00 2001
+From eda73406b0b00444503b5f81389c4d46f4793034 Mon Sep 17 00:00:00 2001
 From: claude <claude@example.com>
-Date: Wed, 25 Nov 2026 02:54:27 +0000
-Subject: [PATCH] =?UTF-8?q?location:=20=D1=83=D0=B1=D1=80=D0=B0=D1=82?=
- =?UTF-8?q?=D1=8C=20=D1=80=D0=B5=D0=B7=D0=BE=D0=BB=D0=B2=20=D0=BB=D0=BE?=
- =?UTF-8?q?=D0=BA=D0=B0=D1=86=D0=B8=D0=B8=20Bitrix=20=D0=B8=D0=B7=20=D0=BA?=
- =?UTF-8?q?=D0=BE=D0=BC=D0=BF=D0=BE=D0=BD=D0=B5=D0=BD=D1=82=D0=B0?=
+Date: Mon, 30 Nov 2026 12:17:08 +0000
+Subject: [PATCH] =?UTF-8?q?checkout:=20=D1=81=D0=B2=D0=B5=D1=80=D0=BA?=
+ =?UTF-8?q?=D0=B0=20=D1=81=20=D0=BE=D1=80=D0=B8=D0=B3=D0=B8=D0=BD=D0=B0?=
+ =?UTF-8?q?=D0=BB=D0=BE=D0=BC,=20=D0=BB=D0=BE=D0=BA=D0=B0=D1=86=D0=B8?=
+ =?UTF-8?q?=D1=8F=20=D0=BA=D0=B0=D0=BA=20=D1=8D=D1=82=D0=B0=D0=BF=20create?=
+ =?UTF-8?q?Order,=20=D0=BA=D0=BE=D0=BD=D1=82=D1=80=D0=B0=D0=BA=D1=82=20?=
+ =?UTF-8?q?=D0=BE=D1=82=D0=B2=D0=B5=D1=82=D0=BE=D0=B2=20page.checkout,=20P?=
+ =?UTF-8?q?OST-=D1=80=D0=BE=D1=83=D1=82=D1=8B?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 ---
- include/v1/location/index.php                 |  2 -
- .../beeralex/location/.description.php        |  2 +-
- .../beeralex/location/.parameters.php         |  6 ---
- local/components/beeralex/location/README.md  | 12 ++---
- local/components/beeralex/location/ajax.php   |  8 ++--
- .../beeralex/location/lib/LocationItem.php    | 12 +----
- .../location/lib/LocationSearchParams.php     |  8 ++--
- .../location/lib/LocationSearchService.php    | 44 +++----------------
- .../lib/Domain/Location/LocationItemDTO.php   |  2 +-
- .../lib/Domain/Location/LocationSearchDTO.php |  2 -
- nuxt/app/types/location.ts                    |  3 +-
- 11 files changed, 23 insertions(+), 78 deletions(-)
+ .../beeralex/sale.order.ajax/class.php        |   2 +-
+ .../Location/CheckoutLocationResolver.php     |  34 ++++++
+ .../Checkout/Location/LocationInput.php       |  56 ++++++++++
+ .../lib/Domain/Checkout/README.md             |  82 +++++++++-----
+ .../Domain/Checkout/Traits/ApiCheckout.php    | 102 ++++++++++++++++--
+ .../Traits/ProvidesCheckoutBuilders.php       |  12 ++-
+ .../Domain/Checkout/Traits/RegistersUser.php  |  20 ++--
+ .../Checkout/Traits/ResolvesLocation.php      |  95 +++++++++-------
+ .../lib/V1/Controllers/CheckoutController.php |  21 +---
+ local/routes/api.php                          |  14 +--
+ .../sale.order.ajax/.default/order.php        |  12 ++-
+ 11 files changed, 334 insertions(+), 116 deletions(-)
+ create mode 100644 local/modules/beeralex.api/lib/Domain/Checkout/Location/CheckoutLocationResolver.php
+ create mode 100644 local/modules/beeralex.api/lib/Domain/Checkout/Location/LocationInput.php
 
-diff --git a/include/v1/location/index.php b/include/v1/location/index.php
-index db4cfae..74e1c80 100644
---- a/include/v1/location/index.php
-+++ b/include/v1/location/index.php
-@@ -12,8 +12,6 @@ $APPLICATION->IncludeComponent(
-         "PROVIDER" => "dadata",
-         "QUERY" => $query ?? '',
-         "COUNT" => 7,
--        // определять код локации Bitrix по найденной в DaData: по одному запросу на результат (кешируется)
--        "RESOLVE_BITRIX" => "N",
-         "DADATA_FILTER" => "Y",
-         "DADATA_FROM_BOUND" => "city",
-         "DADATA_TO_BOUND" => "settlement",
-diff --git a/local/components/beeralex/location/.description.php b/local/components/beeralex/location/.description.php
-index f8f018a..af7a466 100644
---- a/local/components/beeralex/location/.description.php
-+++ b/local/components/beeralex/location/.description.php
-@@ -6,7 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
+diff --git a/local/components/beeralex/sale.order.ajax/class.php b/local/components/beeralex/sale.order.ajax/class.php
+index 0f28b94..261f75d 100644
+--- a/local/components/beeralex/sale.order.ajax/class.php
++++ b/local/components/beeralex/sale.order.ajax/class.php
+@@ -27,7 +27,7 @@ class BeeralexSaleOrderAjax extends SaleOrderAjax
+     use ValidatesOrderBeforeSave;   // доставка и оплата выбраны
+     use BasketActions;              // soa-action: basketAdd, basketUpdate, basketRemove, basketClear
+     use CouponActions;              // soa-action: couponApply, couponRemove
+-    use ResolvesLocation;           // soa-action: locationResolve (адрес -> локация Bitrix)
++    use ResolvesLocation;           // этап createOrder: выбранная локация -> код локации Bitrix
+     use RegistersUser;              // регистрация покупателя через beeralex.user
  
- $arComponentDescription = [
-     'NAME' => 'Поиск локаций',
--    'DESCRIPTION' => 'Локации Bitrix или DaData (ФИАС-GUID, координаты, индекс и др.) с необязательным определением локации Bitrix',
-+    'DESCRIPTION' => 'Локации Bitrix или DaData (ФИАС-GUID, координаты, индекс и др.)',
-     'PATH' => [
-         'ID' => 'beeralex',
-         'NAME' => 'Beeralex',
-diff --git a/local/components/beeralex/location/.parameters.php b/local/components/beeralex/location/.parameters.php
-index 4e31863..ada2dbd 100644
---- a/local/components/beeralex/location/.parameters.php
-+++ b/local/components/beeralex/location/.parameters.php
-@@ -42,12 +42,6 @@ $arComponentParameters = [
-             'TYPE' => 'STRING',
-             'DEFAULT' => '2',
-         ],
--        'RESOLVE_BITRIX' => [
--            'PARENT' => 'BASE',
--            'NAME' => 'Определять локацию Bitrix по найденной в DaData (по одному запросу на результат)',
--            'TYPE' => 'CHECKBOX',
--            'DEFAULT' => 'N',
--        ],
-         'DADATA_FILTER' => [
-             'PARENT' => 'DADATA',
-             'NAME' => 'Убирать «территории» (СНТ, ГСК, промзоны и т.п.)',
-diff --git a/local/components/beeralex/location/README.md b/local/components/beeralex/location/README.md
-index 06a0fd7..8e6b4fc 100644
---- a/local/components/beeralex/location/README.md
-+++ b/local/components/beeralex/location/README.md
-@@ -3,6 +3,8 @@
- Поиск локаций из двух источников с единым форматом ответа. Компонент не привязан к проекту: ему нужен только
- `beeralex.core` (`service()`, `LocationService`), для DaData — ещё `beeralex.catalog`.
- 
-+Код локации Bitrix (`code`) отдаёт только провайдер `bitrix`. Для DaData компонент его не определяет: подсказке он не нужен.
+     protected function prepareResultArray()
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Location/CheckoutLocationResolver.php b/local/modules/beeralex.api/lib/Domain/Checkout/Location/CheckoutLocationResolver.php
+new file mode 100644
+index 0000000..dd222a9
+--- /dev/null
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Location/CheckoutLocationResolver.php
+@@ -0,0 +1,34 @@
++<?php
 +
- | PROVIDER | Источник | Что в ответе |
- |---|---|---|
- | `bitrix` | `Beeralex\Core\Service\LocationService::find()` | `id`, `code`, `name`, `fullName`, `type`, `path` |
-@@ -16,7 +18,6 @@
- | `QUERY` | | строка поиска (теги вырезаются, до 100 символов) |
- | `COUNT` | `7` | от 1 до 20 |
- | `MIN_QUERY_LENGTH` | `2` | более короткий запрос возвращает пустой список без обращения к источнику |
--| `RESOLVE_BITRIX` | `N` | только DaData: по каждому результату определить `code` локации Bitrix через `BitrixLocationResolver`. Это по одному запросу к DaData на результат (кешируется резолвером) |
- | `DADATA_FILTER` | `Y` | убрать «территории» (СНТ, ГСК и т.п.) через `LocationSuggestionFilter` |
- | `DADATA_FROM_BOUND` / `DADATA_TO_BOUND` | `city` / `settlement` | уровни поиска DaData |
- | `DADATA_COUNTRY` | пусто | ISO-код страны, например `RU` |
-@@ -33,11 +34,10 @@
- $APPLICATION->IncludeComponent('beeralex:location', '.default', [
-     'PROVIDER' => 'dadata',
-     'QUERY' => $query,
--    'RESOLVE_BITRIX' => 'N',
- ]);
++declare(strict_types=1);
++
++namespace Beeralex\Api\Domain\Checkout\Location;
++
++use Beeralex\Catalog\Location\Contracts\BitrixLocationResolverContract;
++
++/**
++ * Определяет код локации Bitrix по выбранной пользователем локации. Вызывается в начале создания заказа
++ * на каждом запросе, поэтому помнит результат в пределах запроса (заказ может создаваться несколько раз);
++ * между запросами результат кеширует сам резолвер.
++ */
++class CheckoutLocationResolver
++{
++    /** @var array<string,string|null> */
++    private array $memo = [];
++
++    public function __construct(private readonly BitrixLocationResolverContract $resolver) {}
++
++    /**
++     * @return string|null код локации Bitrix; null — локация не найдена
++     * @throws \Throwable если источник (DaData) недоступен: решает вызывающий
++     */
++    public function resolve(LocationInput $input): ?string
++    {
++        if (!array_key_exists($input->address, $this->memo)) {
++            $code = $this->resolver->getBitrixLocationByAddress($input->address);
++            $this->memo[$input->address] = is_string($code) && $code !== '' ? $code : null;
++        }
++
++        return $this->memo[$input->address];
++    }
++}
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Location/LocationInput.php b/local/modules/beeralex.api/lib/Domain/Checkout/Location/LocationInput.php
+new file mode 100644
+index 0000000..0fbb35e
+--- /dev/null
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Location/LocationInput.php
+@@ -0,0 +1,56 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Beeralex\Api\Domain\Checkout\Location;
++
++/**
++ * Выбранная пользователем локация из подсказок (например, beeralex:location), как её присылает клиент
++ * в параметре `location` запроса оформления.
++ */
++final class LocationInput
++{
++    private const MAX_ADDRESS = 500;
++
++    public function __construct(
++        /** Полный адрес, по нему определяется локация Bitrix (unrestrictedValue подсказки). */
++        public readonly string $address,
++        public readonly string $city = '',
++        public readonly string $cityGuid = '',
++        public readonly string $postalCode = '',
++        public readonly string $countryCode = '',
++    ) {}
++
++    /**
++     * @param mixed $raw значение $request->get('location'): ассоциативный массив или что-то иное
++     * @return self|null null, если локация не передана или нет адреса
++     */
++    public static function fromRequest(mixed $raw): ?self
++    {
++        if (!is_array($raw)) {
++            return null;
++        }
++
++        $address = self::clean($raw['address'] ?? '', self::MAX_ADDRESS);
++        if ($address === '') {
++            return null;
++        }
++
++        return new self(
++            $address,
++            self::clean($raw['city'] ?? ''),
++            self::clean($raw['cityGuid'] ?? '', 64),
++            self::clean($raw['postalCode'] ?? '', 16),
++            strtoupper(self::clean($raw['countryCode'] ?? '', 2)),
++        );
++    }
++
++    private static function clean(mixed $value, int $max = 255): string
++    {
++        if (!is_scalar($value)) {
++            return '';
++        }
++
++        return mb_substr(trim(strip_tags((string)$value)), 0, $max);
++    }
++}
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/README.md b/local/modules/beeralex.api/lib/Domain/Checkout/README.md
+index af62698..9937fca 100644
+--- a/local/modules/beeralex.api/lib/Domain/Checkout/README.md
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/README.md
+@@ -24,7 +24,7 @@ class BeeralexSaleOrderAjax extends SaleOrderAjax
+ | `ProvidesCheckoutBuilders` | Фабрики билдеров, `createOrder` с запоминанием доставок, ответ «заказ целиком» `respondWithOrder()` | `refreshOrderAjax` | `ApiCheckout` |
+ | `BasketActions` | Корзина в оформлении, ответ — пересчитанный заказ | `basketAdd`, `basketUpdate`, `basketRemove`, `basketClear` | + `ProvidesCheckoutBuilders` |
+ | `CouponActions` | Промокод, ответ — пересчитанный заказ | `couponApply`, `couponRemove` | + `ProvidesCheckoutBuilders` |
+-| `ResolvesLocation` | Адрес → код локации Bitrix, значения в свойства заказа, пересчёт доставок | `locationResolve` | + `ProvidesCheckoutBuilders` |
++| `ResolvesLocation` | Этап создания заказа: выбранная локация → код локации Bitrix и свойства заказа до расчёта доставок (не действие) | | модуль `beeralex.catalog` |
+ | `RegistersUser` | Регистрация покупателя через `beeralex.user` | | модуль `beeralex.user` |
+ | `FillsOrderPropsFromUser` | Имя, фамилия, email, телефон, ФИО из профиля в пустые свойства заказа | | модуль `beeralex.user` |
+ | `ValidatesOrderBeforeSave` | Проверка перед сохранением: выбраны доставка и оплата | | |
+@@ -47,24 +47,51 @@ class BeeralexSaleOrderAjax extends SaleOrderAjax
+ 
+ ## Эндпоинты (`CheckoutController`)
+ 
+-Все запросы выполняет компонент через `ajax.php`, ответ — как у `refresh`: `{order: JS_DATA}`.
++Все изменяющие запросы — **POST**: штатный компонент читает выбор доставки, оплаты, тип плательщика и профиль
++из запроса только при POST (`makeUserResultArray`), поэтому DELETE потерял бы выбор клиента. Клиент присылает
++вместе с параметрами действия обычную форму оформления (как в `refresh`), чтобы заказ пересчитался с его выбором.
+ 
+-| Метод и путь | Параметры | Дополнительно в ответе |
+-|---|---|---|
+-| `POST /checkout/basket/add/{offerId}` | `quantity` (1) | |
+-| `POST /checkout/basket/update/{offerId}` | `quantity` ≥ 1 | |
+-| `DELETE /checkout/basket/delete/{offerId}` | | |
+-| `DELETE /checkout/basket/clear` | | |
+-| `POST /checkout/coupon/apply` | `coupon` | |
+-| `DELETE /checkout/coupon` | | |
+-| `POST /checkout/location/resolve` | `address`; `city`, `cityGuid`, `postalCode`, `countryCode` | `location.code` |
++| Путь | Параметры |
++|---|---|
++| `POST /checkout/basket/add/{offerId}` | `quantity` (1) |
++| `POST /checkout/basket/update/{offerId}` | `quantity` ≥ 1 |
++| `POST /checkout/basket/remove/{offerId}` | |
++| `POST /checkout/basket/clear` | |
++| `POST /checkout/coupon/apply` | `coupon` |
++| `POST /checkout/coupon/remove` | |
+ 
+-Если корзина опустела, заказ не собирается: ответ `{order: null, isBasketEmpty: true}`
+-(`BasketActions::respondWithEmptyBasket()`).
++В штатном компоненте тоже есть `enterCoupon` и `removeCoupon`. `couponApply`/`couponRemove` отличаются: ошибка
++приходит ошибкой `ApiResult` с текстом (штатный `enterCoupon` при неудаче отдаёт саму строку купона), купон один
++(`CouponsService`), cookie `cart_coupon` обновляется как в `BasketController`.
+ 
+-`address` для `location/resolve` — полный адрес, например `unrestrictedValue` подсказки `beeralex:location`.
+-Свойства заказа заполняются по `ResolvesLocation::locationRequestMap()` (`CITY`, `CITY_GUID`, `ZIP`,
+-`COUNTRY_CODE`; отсутствующие у типа плательщика пропускаются), код локации — в свойство `LOCATION`.
++## Контракт ответов (`data.page`)
++
++`ApiCheckout::normalizeAnswer()` приводит штатные ответы к одному виду, ошибки уходят в `errors` (статус error):
++
++| Ключ | Когда |
++|---|---|
++| `checkout` | состояние заказа (`JS_DATA`): get, refresh, действия корзины и купона; `null`, если корзина опустела |
++| `isBasketEmpty` | вместе с `checkout: null` |
++| `redirectUrl`, `orderId` | заказ создан |
++| `blockErrors`, `blockWarnings` | сообщения штатного компонента по блокам (`REGION`, `DELIVERY`, `PAY_SYSTEM`, ...) |
++
++Ошибки сохранения штатного формата (`order.ERROR[блок][]`) превращаются в `errors` с кодом блока.
++
++## Этап локации (`ResolvesLocation`)
++
++Это не действие, а шаг в начале `createOrder()` на каждом запросе. Клиент присылает рядом с формой:
++
++```
++location[address]      полный адрес (unrestrictedValue подсказки beeralex:location), обязателен
++location[city], location[cityGuid], location[postalCode], location[countryCode]   необязательны
++```
++
++`CheckoutLocationResolver` определяет код локации Bitrix (запоминает результат в пределах запроса, между запросами
++кеширует сам резолвер) и кладёт в запрос `ORDER_PROP_<ID>`: код — в `LOCATION`, остальное по
++`locationPropertyMap()`. Дальше штатный компонент читает их как ввод пользователя, заказ создаётся с найденной
++локацией, доставки считаются для неё в этом же запросе. Если локацию определить не удалось, в `blockErrors.REGION`
++появляется ошибка и сохранение заказа блокируется. Заодно ставится `location_type=code` (если клиент не передал):
++без него штатный компонент принимает код локации за её ID.
+ 
+ ## Свой трейт
+ 
+@@ -86,19 +113,16 @@ trait SendsOrderToCrm
  ```
  
--В `$arResult`: `PROVIDER`, `RESOLVED`, `QUERY`, `ITEMS` (ключи элементов в `UPPER_SNAKE_CASE`), `ERRORS`
-+В `$arResult`: `PROVIDER`, `QUERY`, `ITEMS` (ключи элементов в `UPPER_SNAKE_CASE`), `ERRORS`
- (`[['CODE' => ..., 'MESSAGE' => ...]]`). Пример шаблона с записью в `ApiResult` —
- `local/templates/.default/components/beeralex/location/.default`.
+ Подключить в компоненте `use SendsOrderToCrm;`, открыть действие в `CheckoutController` через
+-`runOrderAction('crmSync', ['orderId' => $orderId])`.
+-
+-## Что нужно проверить на проекте
++`runOrderAction('crmSync', ['orderId' => $orderId])` и POST-роутом.
  
-@@ -46,12 +46,12 @@ $APPLICATION->IncludeComponent('beeralex:location', '.default', [
- ```js
- BX.ajax.runComponentAction('beeralex:location', 'search', {
-     mode: 'ajax',
--    data: {query: 'мыти', provider: 'dadata', count: 7, resolve: 'N'},
-+    data: {query: 'мыти', provider: 'dadata', count: 7},
- }).then(r => r.data.items)
- ```
+-Исходник штатного `bitrix:sale.order.ajax` при разработке был недоступен, трейты опираются на то, что видно из
+-вашего прежнего класса и из стека вызовов (`executeComponent → doAction → <действие>Action`):
++## Что сверено со штатным `SaleOrderAjax`
  
--Ответ: `{provider, resolved, items: [...]}`, ключи элементов в `camelCase`. Клиент может выбрать только провайдера из
--белого списка, `count` до 20 и `resolve`.
-+Ответ: `{provider, items: [...]}`, ключи элементов в `camelCase`. Клиент может выбрать только провайдера из
-+белого списка и `count` до 20.
+-1. `prepareAction()` и `doAction($action)` есть в штатном компоненте (трейт вызывает их через `parent::`,
+-   для `prepareAction` есть запасной путь).
+-2. Штатный компонент берёт значения свойств из `$this->request` (`ORDER_PROP_<ID>`) при создании заказа —
+-   на этом держится `locationResolve`.
+-3. Пустая корзина не ломает `createOrder`: поэтому она обрабатывается до пересчёта.
+-4. Имена вспомогательных методов трейтов (`requestInt`, `attempt`, `changeBasket`, …) не совпадают с методами
+-   штатного класса.
++Трейты сверены с исходником штатного класса: `prepareAction()` и `doAction()` на месте (штатный диспетчер вызывает
++любой `<действие>Action`), `showAjaxAnswer()` заканчивается `die()` (его заменяет `CheckoutResponseSent`),
++значения свойств читаются из `$this->request` в `getPropertyValuesFromRequest()`, имён, совпадающих с методами
++трейтов, в штатном классе нет. Учтено: `makeUserResultArray()` читает выбор клиента только при POST; код локации
++без `location_type=code` считается ID; `autoRegisterUser()` вызывает регистрацию до `createOrder()`, поэтому
++`$this->order` на этом шаге пуст.
  
- ## Новый провайдер
- 
-diff --git a/local/components/beeralex/location/ajax.php b/local/components/beeralex/location/ajax.php
-index 787ed20..22d675b 100644
---- a/local/components/beeralex/location/ajax.php
-+++ b/local/components/beeralex/location/ajax.php
-@@ -17,11 +17,11 @@ require_once __DIR__ . '/lib/autoload.php';
-  *
-  * BX.ajax.runComponentAction('beeralex:location', 'search', {
-  *     mode: 'ajax',
-- *     data: {query: 'мыти', provider: 'dadata', count: 7, resolve: 'N'}
-+ *     data: {query: 'мыти', provider: 'dadata', count: 7}
-  * })
-  *
-  * Параметры ограничены на сервере (LocationSearchParams): провайдер из белого списка, не более
-- * 20 результатов, запрос до 100 символов. Резолв в локацию Bitrix включается только параметром resolve=Y.
-+ * 20 результатов, запрос до 100 символов.
-  */
- class BeeralexLocationController extends Controller
- {
-@@ -37,13 +37,12 @@ class BeeralexLocationController extends Controller
-         ];
+-Быстрая проверка: `POST /checkout/basket/add/<id>` с товаром в корзине и затем `POST /checkout/coupon/apply`.
++Остаётся проверить на проекте: `POST /checkout/basket/add/<id>` с товаром, затем `POST /checkout/coupon/apply` и
++`POST /checkout/refresh` с `location[address]`.
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ApiCheckout.php b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ApiCheckout.php
+index 7f21d0c..26e3fc0 100644
+--- a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ApiCheckout.php
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ApiCheckout.php
+@@ -49,11 +49,21 @@ trait ApiCheckout
+         try {
+             return parent::executeComponent();
+         } catch (CheckoutResponseSent) {
+-            // ответ уже записан в ApiResult
++            // Ответ записан в ApiResult. Штатный компонент после doAction() возвращает режим совместимости
++            // скидок, а при die() этого не требовалось; здесь запрос продолжается, поэтому делаем это сами.
++            $this->restoreDiscountCompatibility();
++
+             return null;
+         }
      }
  
--    public function searchAction(string $query = '', string $provider = '', int $count = 0, string $resolve = 'N'): ?array
-+    public function searchAction(string $query = '', string $provider = '', int $count = 0): ?array
++    protected function restoreDiscountCompatibility(): void
++    {
++        if (class_exists(\Bitrix\Sale\Compatible\DiscountCompatibility::class)) {
++            \Bitrix\Sale\Compatible\DiscountCompatibility::revertUsageCompatible();
++        }
++    }
++
+     protected function initCheckout(): void
      {
-         $params = LocationSearchParams::fromArray([
-             'PROVIDER'       => $provider,
-             'QUERY'          => $query,
-             'COUNT'          => $count,
--            'RESOLVE_BITRIX' => $resolve,
-         ]);
+         Loader::requireModule('beeralex.catalog');
+@@ -133,6 +143,7 @@ trait ApiCheckout
+     protected function doAction($action)
+     {
+         if ($this->hasCheckoutAction((string)$action)) {
++            $this->arResult['POST'] = []; // как в штатном doAction, для шаблонов
+             $this->{$action . 'Action'}();
  
-         $result = $this->getSearchService()->safeSearch($params);
-@@ -57,7 +56,6 @@ class BeeralexLocationController extends Controller
- 
-         return [
-             'provider' => $result['provider'],
--            'resolved' => $result['resolved'],
-             'items'    => $result['items'],
-         ];
+             return;
+@@ -142,10 +153,10 @@ trait ApiCheckout
      }
-diff --git a/local/components/beeralex/location/lib/LocationItem.php b/local/components/beeralex/location/lib/LocationItem.php
-index 7367767..d6ba07a 100644
---- a/local/components/beeralex/location/lib/LocationItem.php
-+++ b/local/components/beeralex/location/lib/LocationItem.php
-@@ -15,8 +15,8 @@ final class LocationItem
-     /**
-      * @param string $provider bitrix|dadata
-      * @param ?string $id ID локации Bitrix (для DaData — null)
--     * @param ?string $code код локации Bitrix; у DaData заполняется только при включённом резолве
--     * @param ?string $unrestrictedValue полный адрес одной строкой (DaData), по нему резолвится локация Bitrix
-+     * @param ?string $code код локации Bitrix (только у провайдера bitrix)
-+     * @param ?string $unrestrictedValue полный адрес одной строкой (DaData)
-      * @param ?string $type country|region|subregion|city|village
-      * @param string[] $path вышестоящие уровни от крупного к мелкому, без самой локации
-      * @param ?string $guid ФИАС-идентификатор населённого пункта (для ApiShip это cityGuid)
-@@ -52,14 +52,6 @@ final class LocationItem
-         public readonly ?int $capitalMarker = null,
-     ) {}
- 
--    public function withCode(?string $code): static
--    {
--        $vars = get_object_vars($this);
--        $vars['code'] = $code;
--
--        return new static(...$vars);
--    }
--
-     /** @return array<string,mixed> camelCase, вложенные уровни — массивами */
-     public function toArray(): array
-     {
-diff --git a/local/components/beeralex/location/lib/LocationSearchParams.php b/local/components/beeralex/location/lib/LocationSearchParams.php
-index cdb35c0..f62950c 100644
---- a/local/components/beeralex/location/lib/LocationSearchParams.php
-+++ b/local/components/beeralex/location/lib/LocationSearchParams.php
-@@ -15,13 +15,12 @@ final class LocationSearchParams
- 
-     public const MAX_QUERY_LENGTH = 100;
-     public const MAX_COUNT = 20;
--    private const CACHE_VERSION = 'v1';
-+    private const CACHE_VERSION = 'v2';
- 
-     public function __construct(
-         public readonly string $provider,
-         public readonly string $query,
-         public readonly int $limit,
--        public readonly bool $resolveBitrix,
-         public readonly bool $dadataFilter,
-         public readonly string $fromBound,
-         public readonly string $toBound,
-@@ -31,7 +30,7 @@ final class LocationSearchParams
-     ) {}
  
      /**
--     * @param array<string,mixed> $p ключи как у параметров компонента: PROVIDER, QUERY, COUNT, RESOLVE_BITRIX, ...
-+     * @param array<string,mixed> $p ключи как у параметров компонента: PROVIDER, QUERY, COUNT, DADATA_FILTER, ...
+-     * Вместо печати JSON и die(): ошибка уходит в ApiResult как Error, остальное — как данные страницы.
++     * Вместо печати JSON и die(): ответ приводится к виду API и записывается в ApiResult.
+      * Выполнение прерывается, как после die() в штатном компоненте.
+      *
+-     * @param array $result ['error' => string, 'errorCode' => string] или данные ответа
++     * @see normalizeAnswer() как штатные ответы превращаются в page и errors
       */
-     public static function fromArray(array $p): self
+     protected function showAjaxAnswer($result)
      {
-@@ -42,7 +41,6 @@ final class LocationSearchParams
-             provider: in_array($provider, self::PROVIDERS, true) ? $provider : 'bitrix',
-             query: self::normalizeQuery((string)($p['QUERY'] ?? '')),
-             limit: max(1, min(self::MAX_COUNT, (int)($p['COUNT'] ?? 7) ?: 7)),
--            resolveBitrix: self::flag($p['RESOLVE_BITRIX'] ?? false),
-             dadataFilter: self::flag($p['DADATA_FILTER'] ?? true),
-             fromBound: self::bound($p['DADATA_FROM_BOUND'] ?? null, 'city'),
-             toBound: self::bound($p['DADATA_TO_BOUND'] ?? null, 'settlement'),
-@@ -61,7 +59,7 @@ final class LocationSearchParams
-     public function cacheKey(): string
-     {
-         return 'loc_' . self::CACHE_VERSION . '_' . md5(json_encode([
--            $this->provider, mb_strtolower($this->query), $this->limit, $this->resolveBitrix,
-+            $this->provider, mb_strtolower($this->query), $this->limit,
-             $this->dadataFilter, $this->fromBound, $this->toBound, $this->country,
-         ], JSON_UNESCAPED_UNICODE));
+@@ -153,14 +164,69 @@ trait ApiCheckout
+             ExecuteModuleEventEx($event, [&$result]);
+         }
+ 
++        ['page' => $page, 'errors' => $errors] = $this->normalizeAnswer($result);
++
++        foreach ($errors as $error) {
++            $this->apiResult->addError(new Error($error['message'], $error['code']));
++        }
++        if ($page !== []) {
++            $this->apiResult->mergePageData($page);
++        }
++
++        throw new CheckoutResponseSent();
++    }
++
++    /**
++     * Контракт ответов оформления для клиента (data.page):
++     *  - checkout      — состояние заказа (JS_DATA), ответ на get/refresh и на действия с корзиной и купоном;
++     *  - redirectUrl, orderId — заказ создан;
++     *  - blockErrors, blockWarnings — сообщения штатного компонента по блокам (AUTH, REGION, DELIVERY, ...);
++     *  - остальные ключи передаются как есть.
++     * Ошибки уходят в errors ApiResult (статус error). Для штатных ответов:
++     *  - ['error' => строка|массив] — ошибка;
++     *  - ['order' => ['ERROR' => [блок => [сообщения]]]] — ошибки сохранения заказа, код ошибки — имя блока;
++     *  - ['order' => ['REDIRECT_URL' => ..., 'ID' => ...]] — заказ создан;
++     *  - ['order' => <остальное>] — состояние заказа.
++     *
++     * @return array{page: array<string,mixed>, errors: array<int,array{message:string,code:string}>}
++     */
++    protected function normalizeAnswer(mixed $result): array
++    {
++        if (!is_array($result)) {
++            // штатный enterCoupon при неудаче передаёт строку с купоном
++            return ['page' => [], 'errors' => [['message' => 'Не удалось применить промокод', 'code' => 'coupon']]];
++        }
++
++        $page = [];
++        $errors = [];
++
+         if (!empty($result['error'])) {
+             $message = is_array($result['error']) ? implode('; ', $result['error']) : (string)$result['error'];
+-            $this->apiResult->addError(new Error($message, $result['errorCode'] ?? ''));
+-        } else {
+-            $this->apiResult->addPageData($result);
++            $errors[] = ['message' => $message, 'code' => (string)($result['errorCode'] ?? '')];
++        }
++        unset($result['error'], $result['errorCode']);
++
++        if (array_key_exists('order', $result)) {
++            $order = $result['order'];
++            unset($result['order']);
++
++            if (is_array($order) && isset($order['ERROR'])) {
++                foreach ((array)$order['ERROR'] as $block => $messages) {
++                    foreach ((array)$messages as $message) {
++                        $errors[] = ['message' => (string)$message, 'code' => (string)$block];
++                    }
++                }
++            } elseif (is_array($order) && isset($order['REDIRECT_URL'])) {
++                $page['redirectUrl'] = $order['REDIRECT_URL'];
++                $page['orderId'] = $order['ID'] ?? null;
++            } elseif ($order !== null) {
++                $page['checkout'] = $order;
++            } else {
++                $page['checkout'] = null;
++            }
+         }
+ 
+-        throw new CheckoutResponseSent();
++        return ['page' => $page + $result, 'errors' => $errors];
      }
-diff --git a/local/components/beeralex/location/lib/LocationSearchService.php b/local/components/beeralex/location/lib/LocationSearchService.php
-index 90c7a58..dbfb95f 100644
---- a/local/components/beeralex/location/lib/LocationSearchService.php
-+++ b/local/components/beeralex/location/lib/LocationSearchService.php
-@@ -7,22 +7,20 @@ namespace Beeralex\Components\Location;
- use Bitrix\Main\Loader;
+ 
+     protected function abortWithError(string $message, string $code = ''): never
+@@ -220,7 +286,25 @@ trait ApiCheckout
+     }
+ 
+     /**
+-     * Свойства текущего заказа по коду с значением из запроса: CODE => поля + VALUE.
++     * Тип плательщика: у созданного заказа, иначе из запроса, иначе первый тип сайта (как в штатном
++     * autoRegisterUser). Заказа может ещё не быть: регистрация идёт до его создания.
++     */
++    protected function resolvePersonTypeId(): ?int
++    {
++        $id = (int)($this->order?->getPersonTypeId() ?? 0) ?: $this->requestInt('PERSON_TYPE');
++        if ($id > 0) {
++            return $id;
++        }
++
++        foreach (\Bitrix\Sale\PersonType::load($this->getSiteId()) as $type) {
++            return (int)$type['ID'];
++        }
++
++        return null;
++    }
++
++    /**
++     * Свойства заказа по коду с значением из запроса: CODE => поля + VALUE.
+      *
+      * @return array<string,array<string,mixed>>
+      */
+@@ -228,7 +312,7 @@ trait ApiCheckout
+     {
+         $values = $this->getPropertyValuesFromRequest();
+         $result = [];
+-        foreach ($this->getOrderPropertyList((int)$this->order->getPersonTypeId()) as $code => $prop) {
++        foreach ($this->getOrderPropertyList($this->resolvePersonTypeId()) as $code => $prop) {
+             $result[$code] = array_merge($prop, ['VALUE' => $values[(int)$prop['ID']] ?? null]);
+         }
+ 
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ProvidesCheckoutBuilders.php b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ProvidesCheckoutBuilders.php
+index 4b78ab3..f4a91c8 100644
+--- a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ProvidesCheckoutBuilders.php
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ProvidesCheckoutBuilders.php
+@@ -84,7 +84,10 @@ trait ProvidesCheckoutBuilders
+     /**
+      * Пересоздаёт заказ из текущей корзины и пользовательского ввода и отвечает его JS_DATA.
+      *
+-     * @param array $extra дополнительные ключи ответа рядом с `order`
++     * В ответ (data.page) попадают checkout и, если они есть, blockErrors и blockWarnings — сообщения штатного
++     * компонента по блокам (REGION, DELIVERY, PAY_SYSTEM, ...), чтобы клиент показал их рядом с пересчитанным заказом.
++     *
++     * @param array $extra дополнительные ключи ответа рядом с checkout
+      */
+     protected function respondWithOrder(array $extra = []): never
+     {
+@@ -93,7 +96,12 @@ trait ProvidesCheckoutBuilders
+         $this->order = $this->createOrder($USER->GetID() ? $USER->GetID() : \CSaleUser::GetAnonymousUserID());
+         $this->prepareResultArray();
+ 
+-        $this->showAjaxAnswer(['order' => $this->arResult['JS_DATA']] + $extra);
++        $messages = array_filter([
++            'blockErrors'   => $this->arResult['ERROR_SORTED'] ?? [],
++            'blockWarnings' => $this->arResult['WARNING'] ?? [],
++        ]);
++
++        $this->showAjaxAnswer(['order' => $this->arResult['JS_DATA']] + $messages + $extra);
+ 
+         throw new CheckoutResponseSent();
+     }
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/RegistersUser.php b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/RegistersUser.php
+index 5762b3a..af6a613 100644
+--- a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/RegistersUser.php
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/RegistersUser.php
+@@ -37,7 +37,7 @@ trait RegistersUser
+         }
+ 
+         $result = $this->attempt(
+-            fn() => \service(EmailAuthenticatorContract::class)->register($this->registrationCredentials($userProps)),
++            fn() => \service(EmailAuthenticatorContract::class)->register($this->registrationCredentials($userProps, $userData)),
+             'При регистрации пользователя произошла ошибка',
+             'register'
+         );
+@@ -49,17 +49,23 @@ trait RegistersUser
+         return (int)$result->getData()['userId'];
+     }
+ 
+-    /** Данные для регистрации из свойств заказа и введённого пароля. */
+-    protected function registrationCredentials(array $userProps): AuthCredentialsDto
++    /**
++     * Данные для регистрации. Email и телефон берутся из значимых свойств штатного компонента
++     * ($userProps: свойства с признаками «email» и «телефон»), имя и фамилия — из свойств NAME и LAST_NAME,
++     * а при их отсутствии из ФИО плательщика ($generated — результат generateUserData()).
++     *
++     * Заказа на этом этапе ещё нет (регистрация идёт до createOrder), поэтому свойства читаются из запроса.
++     */
++    protected function registrationCredentials(array $userProps, array $generated): AuthCredentialsDto
+     {
+         $orderProps = $this->getOrderProperties();
+ 
+         return new AuthCredentialsDto([
+-            'email'     => $orderProps['EMAIL']['VALUE'] ?? null,
+-            'phone'     => $orderProps['PHONE']['VALUE'] ?? null,
++            'email'     => ($userProps['EMAIL'] ?? '') ?: ($orderProps['EMAIL']['VALUE'] ?? null),
++            'phone'     => ($userProps['PHONE'] ?? '') ?: ($orderProps['PHONE']['VALUE'] ?? null),
+             'password'  => $userProps['NEW_PASSWORD'],
+-            'name'      => $orderProps['NAME']['VALUE'] ?? null,
+-            'last_name' => $orderProps['LAST_NAME']['VALUE'] ?? null,
++            'name'      => ($orderProps['NAME']['VALUE'] ?? '') ?: (($generated['NEW_NAME'] ?? '') ?: null),
++            'last_name' => ($orderProps['LAST_NAME']['VALUE'] ?? '') ?: (($generated['NEW_LAST_NAME'] ?? '') ?: null),
+             'group'     => $userProps['GROUP_ID'],
+         ]);
+     }
+diff --git a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ResolvesLocation.php b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ResolvesLocation.php
+index 2d0d008..5ca3d8b 100644
+--- a/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ResolvesLocation.php
++++ b/local/modules/beeralex.api/lib/Domain/Checkout/Traits/ResolvesLocation.php
+@@ -4,70 +4,85 @@ declare(strict_types=1);
+ 
+ namespace Beeralex\Api\Domain\Checkout\Traits;
+ 
++use Beeralex\Api\Domain\Checkout\Location\CheckoutLocationResolver;
++use Beeralex\Api\Domain\Checkout\Location\LocationInput;
+ use Beeralex\Catalog\Location\Contracts\BitrixLocationResolverContract;
  
  /**
-- * Поиск локаций: выбор провайдера, необязательный резолв в локацию Bitrix, кеш.
-+ * Поиск локаций: выбор провайдера и кеш.
-  * Общий для class.php (компонент) и ajax.php (контроллер), чтобы вели себя одинаково.
+- * Определение локации Bitrix по адресу прямо в оформлении: подсказки отдают данные источника (DaData),
+- * а код локации Bitrix нужен только заказу, поэтому определяется здесь, один раз при выборе.
++ * Определение локации Bitrix по выбранной в подсказках локации. Это не действие, а этап создания заказа:
++ * выполняется в начале createOrder() на каждом запросе, где клиент прислал `location`.
+  *
+- * Действие locationResolve, параметры запроса:
+- *  - address (обязателен): полный адрес, например unrestrictedValue подсказки DaData
+- *  - city, cityGuid, postalCode, countryCode (необязательны): записываются в одноимённые свойства заказа,
+- *    соответствие — {@see locationRequestMap()}
+- *  - PERSON_TYPE: тип плательщика, свойства которого заполняются (по умолчанию физлицо)
++ * Клиент присылает в запросе оформления (рядом с обычными полями формы):
++ *     location[address]      — полный адрес (unrestrictedValue подсказки), обязателен
++ *     location[city], location[cityGuid], location[postalCode], location[countryCode] — необязательны
++ * Дальше значения лежат в запросе как ORDER_PROP_<ID>, и штатный компонент читает их как введённые
++ * пользователем: код локации — в свойство LOCATION, остальное — по {@see locationPropertyMap()}.
++ * Заказ создаётся уже с найденной локацией, доставки считаются для неё в том же запросе.
+  *
+- * Найденный код ставится в свойство LOCATION ({@see locationPropertyCode()}) как ввод пользователя, затем
+- * заказ пересчитывается: в ответе новые доставки для этой локации и `location.code`.
++ * Если локацию определить не удалось, в блок REGION добавляется ошибка (blockErrors в ответе, сохранение
++ * заказа блокируется), значения свойств остаются теми, что прислал клиент.
+  *
+- * Требует {@see ApiCheckout} и {@see ProvidesCheckoutBuilders}, модуль beeralex.catalog.
++ * Дополнительно: API всегда работает с кодами локаций, поэтому `location_type=code` выставляется по
++ * умолчанию — иначе штатный компонент примет код за ID локации.
++ *
++ * Требует {@see ApiCheckout} и модуль beeralex.catalog.
   */
- class LocationSearchService
+ trait ResolvesLocation
  {
-     /**
-      * @param array<string,callable(LocationSearchParams):LocationProvider> $providerFactories код => фабрика
--     * @param callable():object $resolverFactory отдаёт BitrixLocationResolverContract (метод getBitrixLocationByAddress)
-      */
-     public function __construct(
-         protected readonly array $providerFactories,
--        protected readonly mixed $resolverFactory,
-         protected readonly ?LocationSearchCache $cache = null,
-     ) {}
- 
--    /** Сборка по умолчанию: локации Bitrix из beeralex.core, DaData и резолвер из beeralex.catalog. */
-+    /** Сборка по умолчанию: локации Bitrix из beeralex.core и DaData из beeralex.catalog. */
-     public static function createDefault(): static
+-    protected function bootResolvesLocation(): void
++    private ?CheckoutLocationResolver $checkoutLocationResolver = null;
++
++    protected function makeUserResultArray()
      {
-         return new static(
-@@ -49,23 +47,18 @@ class LocationSearchService
-                     );
-                 },
-             ],
--            static function (): object {
--                static::requireCatalog();
--
--                return \service(\Beeralex\Catalog\Location\Contracts\BitrixLocationResolverContract::class);
--            },
-             new BitrixLocationSearchCache()
-         );
+-        $this->registerCheckoutActions(['locationResolve']);
++        $this->resolveCheckoutLocation();
++
++        parent::makeUserResultArray();
      }
  
-     /**
--     * @return array{provider:string, resolved:bool, items:array<int,array<string,mixed>>}
-+     * @return array{provider:string, items:array<int,array<string,mixed>>}
-      * @throws LocationSearchException
-      */
-     public function search(LocationSearchParams $params): array
+-    protected function locationResolveAction(): void
++    protected function resolveCheckoutLocation(): void
      {
-         if (!$params->hasQuery()) {
--            return ['provider' => $params->provider, 'resolved' => false, 'items' => []];
-+            return ['provider' => $params->provider, 'items' => []];
+-        $address = $this->requestString('address');
+-        if ($address === '') {
+-            $this->abortWithError('Не указан адрес', 'location');
++        if ($this->request->get('location_type') === null) {
++            $this->request->set('location_type', 'code');
          }
  
-         $useCache = $this->cache !== null && $params->cacheTime > 0;
-@@ -82,15 +75,8 @@ class LocationSearchService
-         $provider = $factory($params);
-         $items = $provider->search($params->query, $params->limit);
- 
--        // локации Bitrix уже с кодом; для остальных резолв включается отдельным параметром
--        $resolved = $params->resolveBitrix && $provider->code() !== 'bitrix';
--        if ($resolved) {
--            $items = $this->resolve($items);
--        }
--
-         $result = [
-             'provider' => $provider->code(),
--            'resolved' => $resolved,
-             'items'    => array_map(static fn(LocationItem $i) => $i->toArray(), $items),
-         ];
- 
-@@ -104,7 +90,7 @@ class LocationSearchService
-     /**
-      * То же, что search(), но без исключений: ошибки уходят в errors, внутренние детали — в лог.
-      *
--     * @return array{provider:string, resolved:bool, items:array<int,array<string,mixed>>, errors:array<int,array{code:string,message:string}>}
-+     * @return array{provider:string, items:array<int,array<string,mixed>>, errors:array<int,array{code:string,message:string}>}
-      */
-     public function safeSearch(LocationSearchParams $params): array
-     {
-@@ -117,7 +103,7 @@ class LocationSearchService
-             $error = ['code' => 'LOCATION_SEARCH_FAILED', 'message' => 'Не удалось выполнить поиск локаций'];
+-        $code = $this->attempt(
+-            fn() => $this->getLocationResolver()->getBitrixLocationByAddress($address),
+-            'Не удалось определить местоположение',
+-            'location'
+-        );
+-        if (!is_string($code) || $code === '') {
+-            $this->abortWithError('Не удалось определить местоположение', 'location');
++        $input = LocationInput::fromRequest($this->request->get('location'));
++        if ($input === null) {
++            return;
++        }
++
++        $code = null;
++        try {
++            $code = $this->getCheckoutLocationResolver()->resolve($input);
++        } catch (\Throwable $e) {
++            \AddMessage2Log('beeralex.api checkout: ' . $e->getMessage(), 'beeralex.api');
          }
  
--        return ['provider' => $params->provider, 'resolved' => false, 'items' => [], 'errors' => [$error]];
-+        return ['provider' => $params->provider, 'items' => [], 'errors' => [$error]];
-     }
+-        $this->fillLocationProperties($code);
++        if ($code === null) {
++            $this->addError('Не удалось определить местоположение', self::REGION_BLOCK);
  
-     /**
-@@ -140,24 +126,6 @@ class LocationSearchService
-         return $result;
+-        $this->respondWithOrder(['location' => ['code' => $code]]);
++            return;
++        }
++
++        $this->applyLocationToRequest($code, $input);
      }
  
 -    /**
--     * Находит локацию Bitrix по полному адресу из DaData. Резолвер сам кеширует и не бросает исключений.
--     *
--     * @param LocationItem[] $items
--     * @return LocationItem[]
+-     * Кладёт значения в запрос как ORDER_PROP_<ID>: заказ создаётся из пользовательского ввода,
+-     * и штатный компонент подхватит их при пересчёте.
 -     */
--    protected function resolve(array $items): array
--    {
--        $resolver = ($this->resolverFactory)();
--
--        return array_map(static function (LocationItem $item) use ($resolver): LocationItem {
--            $address = $item->unrestrictedValue ?? $item->fullName;
--            $code = $resolver->getBitrixLocationByAddress($address);
--
--            return $item->withCode(is_string($code) && $code !== '' ? $code : null);
--        }, $items);
+-    protected function fillLocationProperties(string $locationCode): void
++    /** Кладёт код локации и данные выбранной локации в запрос как значения свойств заказа. */
++    protected function applyLocationToRequest(string $locationCode, LocationInput $input): void
+     {
+-        $props = $this->getOrderPropertyList($this->requestInt('PERSON_TYPE') ?: null);
++        $props = $this->getOrderPropertyList($this->resolvePersonTypeId());
+ 
+         $locationProp = $props[$this->locationPropertyCode()] ?? null;
+         if ($locationProp === null) {
+-            $this->abortWithError(
++            $this->addError(
+                 'У типа плательщика нет свойства заказа ' . $this->locationPropertyCode(),
+-                'location'
++                self::REGION_BLOCK
+             );
++
++            return;
+         }
+         $this->request->set('ORDER_PROP_' . $locationProp['ID'], $locationCode);
+ 
+-        foreach ($this->locationRequestMap() as $propCode => $requestKey) {
+-            $value = $this->requestString($requestKey);
++        foreach ($this->locationPropertyMap() as $propCode => $field) {
++            $value = (string)($input->{$field} ?? '');
+             if ($value !== '' && isset($props[$propCode])) {
+                 $this->request->set('ORDER_PROP_' . $props[$propCode]['ID'], $value);
+             }
+@@ -81,11 +96,11 @@ trait ResolvesLocation
+     }
+ 
+     /**
+-     * Код свойства заказа => параметр запроса, из которого берётся значение. Отсутствующие свойства пропускаются.
++     * Код свойства заказа => поле {@see LocationInput}. Свойства, которых нет у типа плательщика, пропускаются.
+      *
+      * @return array<string,string>
+      */
+-    protected function locationRequestMap(): array
++    protected function locationPropertyMap(): array
+     {
+         return [
+             'CITY'         => 'city',
+@@ -95,8 +110,10 @@ trait ResolvesLocation
+         ];
+     }
+ 
+-    protected function getLocationResolver(): BitrixLocationResolverContract
++    protected function getCheckoutLocationResolver(): CheckoutLocationResolver
+     {
+-        return \service(BitrixLocationResolverContract::class);
++        return $this->checkoutLocationResolver ??= new CheckoutLocationResolver(
++            \service(BitrixLocationResolverContract::class)
++        );
+     }
+ }
+diff --git a/local/modules/beeralex.api/lib/V1/Controllers/CheckoutController.php b/local/modules/beeralex.api/lib/V1/Controllers/CheckoutController.php
+index c7fb8dc..669b624 100644
+--- a/local/modules/beeralex.api/lib/V1/Controllers/CheckoutController.php
++++ b/local/modules/beeralex.api/lib/V1/Controllers/CheckoutController.php
+@@ -12,7 +12,9 @@ use Bitrix\Main\Engine\Controller;
+ /**
+  * Оформление заказа. Все действия, кроме get, выполняет компонент beeralex:sale.order.ajax через его ajax.php:
+  * контроллер ставит soa-action и параметры в запрос, компонент отвечает через ApiResult.
+- * Действия корзины, купона и локации живут в трейтах beeralex.api (Domain/Checkout/Traits).
++ * Действия корзины и купона живут в трейтах beeralex.api (Domain/Checkout/Traits). Все изменяющие запросы
++ * — POST: штатный компонент читает выбор доставки, оплаты и свойства из запроса только при POST.
++ * Локация определяется не действием, а при создании заказа на каждом запросе (трейт ResolvesLocation).
+  */
+ class CheckoutController extends Controller
+ {
+@@ -32,7 +34,6 @@ class CheckoutController extends Controller
+             'basketClear' => $public,
+             'couponApply' => $public,
+             'couponRemove' => $public,
+-            'locationResolve' => $public,
+         ];
+     }
+ 
+@@ -84,22 +85,6 @@ class CheckoutController extends Controller
+         return $this->runOrderAction('couponRemove');
+     }
+ 
+-    public function locationResolveAction(
+-        string $address,
+-        string $city = '',
+-        string $cityGuid = '',
+-        string $postalCode = '',
+-        string $countryCode = ''
+-    ) {
+-        return $this->runOrderAction('locationResolve', [
+-            'address' => $address,
+-            'city' => $city,
+-            'cityGuid' => $cityGuid,
+-            'postalCode' => $postalCode,
+-            'countryCode' => $countryCode,
+-        ]);
 -    }
 -
-     protected static function requireCatalog(): void
-     {
-         if (!Loader::includeModule('beeralex.catalog')) {
-diff --git a/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php b/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
-index 0cffc3d..d2f549b 100644
---- a/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
-+++ b/local/modules/beeralex.api/lib/Domain/Location/LocationItemDTO.php
-@@ -10,7 +10,7 @@ use Beeralex\Core\Http\Resources\Resource;
-  *
-  * @property 'bitrix'|'dadata' $provider
-  * @property string|null $id                ID локации Bitrix (у DaData null)
-- * @property string|null $code              Код локации Bitrix; у DaData заполняется только при включённом резолве
-+ * @property string|null $code              Код локации Bitrix (только у провайдера bitrix)
-  * @property string $name
-  * @property string $fullName
-  * @property string|null $unrestrictedValue Полный адрес одной строкой (DaData)
-diff --git a/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php b/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
-index 8f5aabe..fbf7ae7 100644
---- a/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
-+++ b/local/modules/beeralex.api/lib/Domain/Location/LocationSearchDTO.php
-@@ -6,7 +6,6 @@ use Beeralex\Core\Http\Resources\Resource;
+     /**
+      * Выполняет действие компонента оформления. Параметры кладутся в запрос явно: компонент читает их
+      * из $request, а привязанные аргументы действия там могут отсутствовать (например, при JSON-теле).
+diff --git a/local/routes/api.php b/local/routes/api.php
+index 0fa2606..cbc4f53 100644
+--- a/local/routes/api.php
++++ b/local/routes/api.php
+@@ -167,11 +167,11 @@ return function (RoutingConfigurator $routes): void {
+                             'update/{offerId}',
+                             [CheckoutController::class, 'basketUpdate']
+                         );
+-                        $routes->delete(
+-                            'delete/{offerId}',
++                        $routes->post(
++                            'remove/{offerId}',
+                             [CheckoutController::class, 'basketRemove']
+                         );
+-                        $routes->delete(
++                        $routes->post(
+                             'clear',
+                             [CheckoutController::class, 'basketClear']
+                         );
+@@ -180,13 +180,9 @@ return function (RoutingConfigurator $routes): void {
+                         'coupon/apply',
+                         [CheckoutController::class, 'couponApply']
+                     );
+-                    $routes->delete(
+-                        'coupon',
+-                        [CheckoutController::class, 'couponRemove']
+-                    );
+                     $routes->post(
+-                        'location/resolve',
+-                        [CheckoutController::class, 'locationResolve']
++                        'coupon/remove',
++                        [CheckoutController::class, 'couponRemove']
+                     );
+                 });
  
- /**
-  * @property 'bitrix'|'dadata' $provider
-- * @property bool $resolved Выполнялось ли определение локации Bitrix (поле code у DaData заполнено там, где нашлось)
-  * @property LocationItemDTO[] $items
-  */
- class LocationSearchDTO extends Resource
-@@ -18,7 +17,6 @@ class LocationSearchDTO extends Resource
-     {
-         return new static([
-             'provider' => (string)($arResult['PROVIDER'] ?? ''),
--            'resolved' => (bool)($arResult['RESOLVED'] ?? false),
-             'items' => array_map([LocationItemDTO::class, 'make'], $arResult['ITEMS'] ?? []),
-         ]);
-     }
-diff --git a/nuxt/app/types/location.ts b/nuxt/app/types/location.ts
-index 860c562..17615cb 100644
---- a/nuxt/app/types/location.ts
-+++ b/nuxt/app/types/location.ts
-@@ -28,7 +28,7 @@ export interface LocationAreaDTO {
- export interface LocationItemDTO {
-     provider: LocationProvider,
-     id: string | null,                 // ID локации Bitrix (у DaData null)
--    code: string | null,               // Код локации Bitrix; у DaData заполнен только при включённом резолве
-+    code: string | null,               // Код локации Bitrix (только у провайдера bitrix)
-     name: string,
-     fullName: string,
-     unrestrictedValue: string | null,  // Полный адрес одной строкой (DaData)
-@@ -57,6 +57,5 @@ export interface LocationItemDTO {
- /** Ответ GET /bitrix/api/v1/location/search?query=... */
- export interface LocationSearchDTO {
-     provider: LocationProvider,
--    resolved: boolean,                 // Выполнялось ли определение локации Bitrix
-     items: LocationItemDTO[]
- }
+diff --git a/local/templates/.default/components/beeralex/sale.order.ajax/.default/order.php b/local/templates/.default/components/beeralex/sale.order.ajax/.default/order.php
+index 97858a2..e309380 100644
+--- a/local/templates/.default/components/beeralex/sale.order.ajax/.default/order.php
++++ b/local/templates/.default/components/beeralex/sale.order.ajax/.default/order.php
+@@ -2,5 +2,13 @@
+ 
+ use Beeralex\Api\ApiResult;
+ 
+-\service(ApiResult::class)->addPageData($arResult['JS_DATA'], 'checkout');
+-?>
+\ No newline at end of file
++$apiResult = \service(ApiResult::class);
++$apiResult->addPageData($arResult['JS_DATA'], 'checkout');
++
++// сообщения штатного компонента по блокам (REGION, DELIVERY, PAY_SYSTEM, ...)
++if (!empty($arResult['ERROR_SORTED'])) {
++    $apiResult->addPageData($arResult['ERROR_SORTED'], 'blockErrors');
++}
++if (!empty($arResult['WARNING'])) {
++    $apiResult->addPageData($arResult['WARNING'], 'blockWarnings');
++}
 -- 
 2.43.0
