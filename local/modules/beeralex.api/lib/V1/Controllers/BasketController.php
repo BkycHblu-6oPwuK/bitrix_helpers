@@ -7,7 +7,7 @@ namespace Beeralex\Api\V1\Controllers;
 use Beeralex\Api\ApiProcessResultTrait;
 use Beeralex\Api\ApiResult;
 use Beeralex\Api\Domain\Basket\BasketDataDTO;
-use Beeralex\Api\Domain\Checkout\Support\CartCouponCookie;
+use Beeralex\Catalog\Service\Discount\CouponContextService;
 use Beeralex\Catalog\Service\Basket\BasketFactory;
 use Beeralex\Catalog\Service\Basket\BasketService;
 use Bitrix\Main\Engine\Controller;
@@ -137,7 +137,7 @@ class BasketController extends Controller
                 $result = $this->basketService->save();
             }
             if ($result->isSuccess()) {
-                CartCouponCookie::clear();
+                service(CouponContextService::class)->clear();
 
                 $basketData = $this->basketService->getBasketData();
                 $result = \service(ApiResult::class);
@@ -153,7 +153,7 @@ class BasketController extends Controller
         return $this->process(function () use ($coupon) {
             $result = $this->basketService->applyCoupon($coupon);
             if ($result->isSuccess()) {
-                CartCouponCookie::set($coupon);
+                service(CouponContextService::class)->set($coupon);
 
                 $basketData = $this->basketService->getBasketData();
                 $result = \service(ApiResult::class);

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Beeralex\Api\Domain\Checkout\Traits;
 
 use Beeralex\Api\Domain\Checkout\Exception\CheckoutResponseSent;
-use Beeralex\Api\Domain\Checkout\Support\CartCouponCookie;
 use Beeralex\Catalog\Service\Basket\BasketFactory;
 use Beeralex\Catalog\Service\Basket\BasketService;
+use Beeralex\Catalog\Service\Discount\CouponContextService;
 use Bitrix\Main\Result;
 
 /**
@@ -97,7 +97,7 @@ trait BasketActions
     /** Промокод в cookie относится к корзине: пустая корзина — код забываем. */
     protected function afterBasketEmptied(): void
     {
-        CartCouponCookie::clear();
+        service(CouponContextService::class)->clear();
     }
 
     /** Ответ при пустой корзине: заказа нет. Переопределите, если клиенту нужен другой формат. */

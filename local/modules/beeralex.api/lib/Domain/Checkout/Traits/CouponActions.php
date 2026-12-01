@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Beeralex\Api\Domain\Checkout\Traits;
 
-use Beeralex\Api\Domain\Checkout\Support\CartCouponCookie;
+use Beeralex\Catalog\Service\Discount\CouponContextService;
 use Beeralex\Catalog\Service\Discount\CouponsService;
 
 /**
@@ -41,7 +41,7 @@ trait CouponActions
             $this->abortWithResult($result, 'Не удалось применить промокод', 'coupon');
         }
 
-        CartCouponCookie::set($coupon);
+        $this->getCouponContextService()->set($coupon);
 
         $this->respondWithOrder();
     }
@@ -54,7 +54,7 @@ trait CouponActions
             'coupon'
         );
 
-        CartCouponCookie::clear();
+        $this->getCouponContextService()->clear();
 
         $this->respondWithOrder();
     }
@@ -62,5 +62,10 @@ trait CouponActions
     protected function getCouponsService(): CouponsService
     {
         return \service(CouponsService::class);
+    }
+
+    protected function getCouponContextService(): CouponContextService
+    {
+        return service(CouponContextService::class);
     }
 }
