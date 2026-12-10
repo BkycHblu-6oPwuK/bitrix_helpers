@@ -13,18 +13,24 @@ return Schema::make()
         function (SchemaTab $tab) {
             $tab->input(
                 'login',
-                'Логин от ЛК ApiShip',
+                'Логин от ЛК ApiShip (обязательно)',
                 'Основные'
             );
 
             $tab->input(
                 'password',
-                'Пароль от ЛК ApiShip',
+                'Пароль от ЛК ApiShip (обязательно)',
             );
 
             $tab->checkbox(
                 'is_test',
                 'Тестовый контур ApiShip (api.dev.apiship.ru)'
+            );
+
+            $tab->input(
+                'test_order_prefix',
+                'Префикс номеров заказов в тестовом контуре (изменение может привести к повторной регистрации заказа)',
+                default: 'test-' . substr(hash('sha256', 'beeralex.apiship:' . \CMain::GetServerUniqID()), 0, 16)
             );
 
             $tab->checkbox(
@@ -146,12 +152,12 @@ return Schema::make()
         'Отправитель',
         'Настройки отправителя ApiShip',
         function (SchemaTab $tab) {
-            $tab->staticHtml('Информация об отправителе', '<a href="https://docs.apiship.ru/docs/api/order-service/create-order-async/">Подробнее в документации ApiShip</a>');
-            $tab->input('sender_phone', 'Отправитель: телефон');
+            $tab->staticHtml('Информация об отправителе (Рекомендую заполнить поля по возможности)', '<a href="https://docs.apiship.ru/docs/api/order-service/create-order-async/">Подробнее в документации ApiShip</a>');
+            $tab->input('sender_phone', 'Отправитель: телефон (обязательно)');
             $tab->input('sender_brand_name', 'Отправитель: бренд');
             $tab->input('sender_company_name', 'Отправитель: название компании');
             $tab->input('sender_company_inn', 'Отправитель: ИНН компании');
-            $tab->input('sender_contact_name', 'Отправитель: ФИО контактного лица');
+            $tab->input('sender_contact_name', 'Отправитель: ФИО контактного лица (обязательно)');
             $tab->input(name: 'sender_country_code', help: 'Отправитель: код страны (ISO, по умолчанию RU)', default: 'RU');
             $tab->input('sender_region', 'Отправитель: регион');
             $tab->input('sender_city', 'Отправитель: город');
@@ -160,7 +166,7 @@ return Schema::make()
             $tab->input('sender_block', 'Отправитель: корпус');
             $tab->input('sender_office', 'Отправитель: офис/квартира');
             $tab->input('sender_email', 'Отправитель: email');
-            $tab->input('sender_address_string', 'Отправитель: адрес одной строкой');
+            $tab->input('sender_address_string', 'Отправитель: полный адрес одной строкой (обязательно)');
             $tab->input('sender_lat', 'Отправитель: широта');
             $tab->input('sender_lng', 'Отправитель: долгота');
             $tab->input('sender_post_index', 'Отправитель: почтовый индекс');
@@ -171,12 +177,13 @@ return Schema::make()
     )->tab(
         'edit4',
         'Свойства и габариты',
-        'Коды свойств заказа и размеры по умолчанию',
+        'Коды свойств заказа и товара, размеры по умолчанию',
         function (SchemaTab $tab) {
             $tab->input('default_weight', 'Вес по умолчанию (г, если у товара не задан)', default: '1000');
-            $tab->input('default_width',  'Ширина по умолчанию (см)', default: '20');
-            $tab->input('default_height', 'Высота по умолчанию (см)', default: '20');
-            $tab->input('default_length', 'Длина по умолчанию (см)', default: '20');
+            $tab->input('default_width',  'Ширина товара по умолчанию (см)', default: '20');
+            $tab->input('default_height', 'Высота товара по умолчанию (см)', default: '20');
+            $tab->input('default_length', 'Длина товара по умолчанию (см)', default: '20');
+            $tab->input('product_article_property', 'Код свойства товара или ТП: артикул', default: 'ARTNUMBER');
             $tab->input('prop_phone',           'Код свойства заказа: телефон получателя', default: 'PHONE');
             $tab->input('prop_fio',             'Код свойства заказа: ФИО получателя', default: 'FIO');
             $tab->input('prop_city',            'Код свойства заказа: город', default: 'CITY');

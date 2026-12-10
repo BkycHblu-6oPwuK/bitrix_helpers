@@ -4,10 +4,12 @@ namespace Beeralex\Api\Domain\Checkout;
 use Bitrix\Sale\Order;
 use Illuminate\Support\Collection;
 use Beeralex\Api\Domain\Checkout\Delivery\BaseDelivery;
+use Beeralex\Api\Domain\Checkout\Delivery\PvzPointsService;
 use Beeralex\Api\Domain\Checkout\DTO\DeliveryDTO;
 use Beeralex\Api\Domain\Checkout\DTO\DeliveryiesDTO;
 use Beeralex\Api\Domain\Checkout\DTO\ExtraServiceDTO;
 use Beeralex\Api\Domain\Checkout\DTO\StoreDTO;
+use Beeralex\Api\Domain\Location\LocationItemDTO;
 use Beeralex\Catalog\Contracts\StoreRepositoryContract;
 use Beeralex\Catalog\Service\OrderService;
 use Beeralex\Catalog\Service\PriceService;
@@ -51,43 +53,29 @@ class DeliveriesBuilder
 
     public function buildDeliveriesDTO(): DeliveryiesDTO
     {
-        $locationData = $this->buildLocationData();
         if (!$this->haveAvailableDeliveries()) {
-            return DeliveryiesDTO::make(array_merge([
+            return DeliveryiesDTO::make([
                 'deliveries' => [],
                 'selectedId' => 0,
                 'storeSelectedId' => 0,
                 'minDeliveryPrice' => 0.0,
                 'minDeliveryPriceFormatted' => $this->priceService->format(0.0),
                 'message' => 'Нет доступных способов доставки',
-            ], $locationData));
+            ]);
         }
 
         $deliveries = $this->deliveries
             ->map(fn(BaseDelivery $delivery) => $this->buildDeliveryDTO($delivery))
             ->toArray();
 
-        return DeliveryiesDTO::make(array_merge([
+        return DeliveryiesDTO::make([
             'deliveries' => $deliveries,
             'selectedId' => $this->shipment?->getDeliveryId() ?? 0,
             'storeSelectedId' => $this->storeSelectedId,
             'minDeliveryPrice' => $this->getMinPrice(),
             'minDeliveryPriceFormatted' => $this->priceService->format($this->getMinPrice()),
             'message' => '',
-        ], $locationData));
-    }
-
-    private function buildLocationData(): array
-    {
-        $props = $this->orderService->getPropertyValues($this->orderProperties);
-
-        return [
-            'location' => $props['LOCATION'] ?? '',
-            'city' => $props['CITY'] ?? '',
-            'address' => $props['ADDRESS'] ?: ($props['CITY'] ?? ''),
-            'postCode' => $props['ZIP'] ?? '',
-            'selectedPvz' => $props['PICKUP_POINT_ID'] ?? '',
-        ];
+        ]);
     }
 
     private function buildDeliveryDTO(BaseDelivery $delivery): DeliveryDTO
@@ -139,6 +127,7 @@ class DeliveriesBuilder
             'isCourier' => $delivery->isCourier(),
             'isPickup' => $delivery->isPickup(),
             'storeList' => $storeList,
+            'pvzPoints' => $delivery->isPickup() && $delivery->isSelected() ? $this->getPvzPoints($delivery->getCode(), $delivery->getId()) : [],
         ]);
     }
 
@@ -235,5 +224,21 @@ class DeliveriesBuilder
     private function getMinPrice()
     {
         return $this->deliveries->map(fn(BaseDelivery $delivery) => $delivery->getPrice())->min();
+    }
+
+    private function getPvzPoints(string $deliveryCode, int $deliveryId): array
+    {
+        $props = $this->orderService->getPropertyValues($this->orderProperties);
+        $location = LocationItemDTO::make([
+            'CODE' => $props['LOCATION'] ?? '',
+            'NAME' => $props['CITY'] ?? '',
+            'GUID' => $props['CITY_GUID'] ?? null,
+        ]);
+
+        if (!$location->code && !$location->guid && !$location->name) {
+            return [];
+        }
+
+        return \service(PvzPointsService::class)->getPoints($deliveryCode, $location, $deliveryId);
     }
 }

@@ -9,12 +9,18 @@ use Beeralex\Core\Service\LocationService;
 
 class BeeralexSdekPvz extends \CBitrixComponent
 {
-    /** Название города из справочника СДЭК */
+    /** @var string Название города из справочника СДЭК */
     private string $sdekCityName = '';
+
+    public function onPrepareComponentParams($arParams)
+    {
+        $arParams['LOCATION_CODE'] = trim((string)($arParams['LOCATION_CODE'] ?? ''));
+        return $arParams;
+    }
 
     public function executeComponent(): void
     {
-        $locationCode = trim((string)($this->arParams['LOCATION_CODE'] ?? ''));
+        $locationCode = $this->arParams['LOCATION_CODE'];
 
         if (empty($locationCode)) {
             $this->arResult = ['POINTS' => [], 'CITY' => ''];
@@ -61,7 +67,6 @@ class BeeralexSdekPvz extends \CBitrixComponent
      */
     private function resolveSdekCityCode(string $locationCode): ?int
     {
-        /** @var LocationService $locationService */
         $locationService = service(LocationService::class);
 
         // Попытка 1: точное совпадение

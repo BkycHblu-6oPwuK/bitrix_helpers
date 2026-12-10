@@ -11,7 +11,7 @@ use Bitrix\Main\Type;
  * Журнал входящих вебхуков ApiShip.
  *
  * EVENT_ID уникален (UNIQUE-индекс через install/index.php SQL, либо проверка перед вставкой
- * в WebhookLogRepository) — реализует идемпотентность обработки (ADR-007).
+ * в WebhookLogRepository) — реализует идемпотентность обработки.
  */
 class WebhookLogTable extends ORM\Data\DataManager
 {
@@ -38,15 +38,18 @@ class WebhookLogTable extends ORM\Data\DataManager
 
             new ORM\Fields\StringField('EVENT_TYPE', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 64,
             ]),
 
             new ORM\Fields\IntegerField('APISHIP_ORDER_ID', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             new ORM\Fields\TextField('RAW_BODY', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             // 0 = принято, 1 = обработано, 2 = ошибка
@@ -56,6 +59,7 @@ class WebhookLogTable extends ORM\Data\DataManager
 
             new ORM\Fields\TextField('ERROR_MESSAGE', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             new ORM\Fields\DatetimeField('CREATED_AT', [

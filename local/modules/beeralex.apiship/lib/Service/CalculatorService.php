@@ -14,13 +14,15 @@ use Beeralex\Apiship\Dto\CalculationContext;
 use Beeralex\Apiship\Dto\TariffDto;
 use Beeralex\Apiship\Exception\ApiShipException;
 use Beeralex\Apiship\Options;
-use Bitrix\Main\Data\Cache;
+use Beeralex\Core\Traits\Cacheable;
 
 /**
  * Расчёт стоимости и сроков доставки через ApiShip.
  */
 class CalculatorService implements CalculatorServiceContract
 {
+    use Cacheable;
+
     public function __construct(
         protected readonly ClientFactory $clientFactory,
         protected readonly Options $options,
@@ -33,44 +35,36 @@ class CalculatorService implements CalculatorServiceContract
      */
     public function calculate(CalculationContext $context): array
     {
-        $sdkRequest = $this->requestBuilder->build($context);
+        $cacheSettings = $this->getCacheSettingsDto(
+            time: $this->options->cacheEnabled ? $this->options->cacheTtl : 0,
+            key: $this->generateCacheId($context),
+            dir: '/beeralex/apiship/calculator'
+        );
 
-        $cache = null;
-        if ($this->options->cacheEnabled) {
-            $cache = Cache::createInstance();
-            // v1 — поднимать при изменении TariffDto
-            $cacheKey = 'calc_v2_' . md5(serialize($context));
-            if ($cache->initCache($this->options->cacheTtl, $cacheKey, '/beeralex/apiship/calculator')) {
-                return $cache->getVars();
+        $cached = $this->getCached($cacheSettings, function () use ($context, $cacheSettings): array {
+            $sdkRequest = $this->requestBuilder->build($context);
+
+            try {
+                $response = $this->clientFactory->getClient()->calculator()->calculate($sdkRequest);
+            } catch (ResponseException $e) {
+                throw new ApiShipException(
+                    $e->getErrorMessage() ?: $e->getMessage(),
+                    (int)$e->getCode(),
+                    $e
+                );
+            } catch (\Throwable $e) {
+                throw new ApiShipException($e->getMessage(), 0, $e);
             }
-            $cache->startDataCache();
-        }
 
-        try {
-            $response = $this->clientFactory->getClient()->calculator()->calculate($sdkRequest);
-        } catch (ResponseException $e) {
-            $cache?->abortDataCache();
-            throw new ApiShipException(
-                $e->getErrorMessage() ?: $e->getMessage(),
-                (int)$e->getCode(),
-                $e
-            );
-        } catch (\Throwable $e) {
-            $cache?->abortDataCache();
-            throw new ApiShipException($e->getMessage(), 0, $e);
-        }
-
-        $result = $this->normalizeResponse($response);
-
-        if ($cache !== null) {
+            $result = $this->normalizeResponse($response);
             if ($result === []) {
-                $cache->abortDataCache();
-            } else {
-                $cache->endDataCache($result);
+                $cacheSettings->abortCache = true;
             }
-        }
 
-        return $result;
+            return ['items' => $result];
+        });
+
+        return $cached['items'];
     }
 
     /**

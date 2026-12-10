@@ -6,6 +6,7 @@ namespace Beeralex\Api\Domain\Checkout\Traits;
 
 use Beeralex\Api\ApiResult;
 use Beeralex\Api\Domain\Checkout\Exception\CheckoutResponseSent;
+use Beeralex\Api\Domain\Services\RequestService;
 use Beeralex\Catalog\Service\OrderService;
 use Bitrix\Main\Error;
 use Bitrix\Main\Loader;
@@ -36,6 +37,7 @@ trait ApiCheckout
 {
     protected ApiResult $apiResult;
     protected OrderService $orderService;
+    protected RequestService $requestService;
 
     /** @var array<string,true> */
     protected array $checkoutActions = [];
@@ -71,6 +73,7 @@ trait ApiCheckout
 
         $this->apiResult = \service(ApiResult::class);
         $this->orderService = \service(OrderService::class);
+        $this->requestService = \service(RequestService::class);
 
         foreach ($this->checkoutTraits() as $trait) {
             $boot = 'boot' . (new \ReflectionClass($trait))->getShortName();
@@ -318,52 +321,6 @@ trait ApiCheckout
         }
 
         return $result;
-    }
-
-    /**
-     * Записывает значения в объект запроса Bitrix.
-     *
-     * $this->request (HttpRequest -> ParameterDictionary) доступен только на чтение:
-     * offsetSet()/setValues() бросают NotSupportedException. Единственный штатный
-     * способ модифицировать значения — addFilter(), который внутри вызывает
-     * защищённый setValuesNoDemand() в обход readonly-механизма.
-     *
-     * ВАЖНО: HttpRequest::addFilter() переопределён и вызывает фильтр со
-     * структурой ['get' => ..., 'post' => ..., 'files' => ..., 'cookie' => ...,
-     * 'json' => ...], после чего пересобирает общий набор values из get + post.
-     * Поэтому значения нужно подмешивать именно в ветку 'post', иначе они
-     * будут затёрты. Дополнительно поддерживаем «плоский» вызов из
-     * Request::addFilter() ради совместимости.
-     *
-     * @param array $values Ассоциативный массив [имя_параметра => значение]
-     */
-    protected function setRequestValues(array $values): void
-    {
-        if (empty($values)) {
-            return;
-        }
-
-        $this->request->addFilter(new class($values) implements IRequestFilter {
-            /** @var array */
-            private $overrides;
-
-            public function __construct(array $overrides)
-            {
-                $this->overrides = $overrides;
-            }
-
-            public function filter(array $values)
-            {
-                // Вызов из HttpRequest::addFilter() — структура по источникам.
-                if (array_key_exists('post', $values)) {
-                    $values['post'] = array_merge((array)$values['post'], $this->overrides);
-                    return $values;
-                }
-
-                // Плоский вызов из Request::addFilter().
-                return array_merge($values, $this->overrides);
-            }
-        });
     }
 
     /** Штатный компонент сбрасывает свойство альтернативного ввода локации, нам это не нужно. */

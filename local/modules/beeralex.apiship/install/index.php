@@ -22,13 +22,13 @@ class beeralex_apiship extends CModule
             $this->MODULE_ID           = 'beeralex.apiship';
             $this->MODULE_VERSION      = $arModuleVersion['VERSION'];
             $this->MODULE_VERSION_DATE = $arModuleVersion['VERSION_DATE'];
-            $this->MODULE_NAME         = Loc::getMessage('BEERALEX_APISHIP_NAME') ?: 'Beeralex ApiShip доставка';
-            $this->MODULE_DESCRIPTION  = Loc::getMessage('BEERALEX_APISHIP_DESCRIPTION') ?: 'Единая интеграция служб доставки через ApiShip';
+            $this->MODULE_NAME         = Loc::getMessage('BEERALEX_APISHIP_NAME');
+            $this->MODULE_DESCRIPTION  = Loc::getMessage('BEERALEX_APISHIP_DESCRIPTION');
             $this->PARTNER_NAME        = 'Beeralex';
             $this->PARTNER_URI         = '#';
         } else {
             CAdminMessage::showMessage(
-                (Loc::getMessage('BEERALEX_APISHIP_FILE_NOT_FOUND') ?: 'Файл не найден') . ' version.php'
+                (Loc::getMessage('BEERALEX_APISHIP_FILE_NOT_FOUND')) . ' version.php'
             );
         }
     }
@@ -45,15 +45,15 @@ class beeralex_apiship extends CModule
             $this->InstallEvents();
         } else {
             $APPLICATION->ThrowException(
-                'Нет поддержки d7 в главном модуле, не установлен модуль sale или beeralex.core'
+                Loc::getMessage('BEERALEX_APISHIP_REQUIREMENTS_NOT_MET')
             );
         }
-        $APPLICATION->IncludeAdminFile('Установка модуля', __DIR__ . '/step.php');
+        $APPLICATION->IncludeAdminFile(Loc::getMessage('BEERALEX_APISHIP_INSTALL_TITLE'), __DIR__ . '/step.php');
     }
 
     public function checkRequirements(): bool
     {
-        return version_compare(ModuleManager::getVersion('main'), '14.00.00') >= 0
+        return version_compare(ModuleManager::getVersion('main'), '25.00.00') >= 0
             && Loader::includeModule('sale')
             && Loader::includeModule('beeralex.core');
     }
@@ -214,33 +214,34 @@ class beeralex_apiship extends CModule
             'onSaleDeliveryHandlersClassNamesBuildList'
         );
         $eventManager->registerEventHandler(
-            'sale',
-            'OnSaleOrderSaved',
-            $this->MODULE_ID,
-            EventHandlers::class,
-            'onSaleOrderSaved'
-        );
-        // блок «Доставка ApiShip» в карточке заказа (админка)
-        $eventManager->registerEventHandler(
             'main',
             'OnAdminSaleOrderViewDraggable',
             $this->MODULE_ID,
             OrderViewBlock::class,
             'onInit'
         );
-        // обработчик предыдущей версии: на обновляемых установках его надо убрать
-        $eventManager->unRegisterEventHandler(
+        $eventManager->registerEventHandler(
             'sale',
-            'OnSaleStatusOrderChange',
+            'OnSaleOrderSaved',
             $this->MODULE_ID,
             EventHandlers::class,
-            'onSaleStatusOrderChange'
+            'onSaleOrderSaved',
+            50
+        );
+        $eventManager->registerEventHandler(
+            'sale',
+            'OnSaleOrderBeforeSaved',
+            $this->MODULE_ID,
+            EventHandlers::class,
+            'onSaleOrderBeforeSaved',
+            50
         );
     }
 
     public function UnInstallEvents()
     {
         $eventManager = EventManager::getInstance();
+        CAdminNotify::DeleteByTag(\Beeralex\Apiship\Support\SettingsNotification::TAG_PREFIX);
 
         $eventManager->unRegisterEventHandler(
             'sale',
@@ -256,18 +257,20 @@ class beeralex_apiship extends CModule
             OrderViewBlock::class,
             'onInit'
         );
-        foreach ([
-            'OnSaleOrderSaved' => 'onSaleOrderSaved',
-            'OnSaleStatusOrderChange' => 'onSaleStatusOrderChange', // предыдущая версия
-        ] as $eventType => $method) {
-            $eventManager->unRegisterEventHandler(
-                'sale',
-                $eventType,
-                $this->MODULE_ID,
-                EventHandlers::class,
-                $method
-            );
-        }
+        $eventManager->unRegisterEventHandler(
+            'sale',
+            'OnSaleOrderSaved',
+            $this->MODULE_ID,
+            EventHandlers::class,
+            'onSaleOrderSaved'
+        );
+        $eventManager->unRegisterEventHandler(
+            'sale',
+            'OnSaleOrderBeforeSaved',
+            $this->MODULE_ID,
+            EventHandlers::class,
+            'onSaleOrderBeforeSaved'
+        );
     }
 
     public function DoUninstall()
@@ -280,7 +283,7 @@ class beeralex_apiship extends CModule
 
         if ($request['step'] < 2) {
             $APPLICATION->IncludeAdminFile(
-                Loc::getMessage('BEERALEX_APISHIP_UNINSTALL_TITLE') ?: 'Удаление модуля',
+                Loc::getMessage('BEERALEX_APISHIP_UNINSTALL_TITLE'),
                 __DIR__ . '/unstep1.php'
             );
         } else {
@@ -290,7 +293,7 @@ class beeralex_apiship extends CModule
             $this->UnInstallEvents();
             ModuleManager::unRegisterModule($this->MODULE_ID);
             $APPLICATION->IncludeAdminFile(
-                Loc::getMessage('BEERALEX_APISHIP_UNINSTALL_TITLE') ?: 'Удаление модуля',
+                Loc::getMessage('BEERALEX_APISHIP_UNINSTALL_TITLE'),
                 __DIR__ . '/unstep2.php'
             );
         }

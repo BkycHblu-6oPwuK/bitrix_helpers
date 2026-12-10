@@ -1,9 +1,11 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship;
 
 use Beeralex\Apiship\Contracts\OrderServiceContract;
+use Beeralex\Apiship\Support\CalculatedTariffStore;
 use Beeralex\Apiship\Support\ShipmentLocator;
 use Bitrix\Main\Application;
 use Bitrix\Main\Event;
@@ -18,12 +20,6 @@ class EventHandlers
     /**
      * Заказ сохранён: если он сейчас в статусе «отправлять в ApiShip» и у него доставка ApiShip,
      * планируем создание заказа в ApiShip.
-     *
-     * Почему OnSaleOrderSaved, а не OnSaleStatusOrderChange: тот срабатывает только в момент смены
-     * статуса и внутри ещё не завершённого сохранения. Если нужный статус выставляется заказу сразу
-     * при создании (или был выставлен раньше, а отправка не удалась), событие смены не придёт,
-     * а у нового заказа ID может быть ещё не известен. Повторные вызовы безопасны:
-     * OrderService::createForBitrixOrder() идемпотентен.
      */
     public static function onSaleOrderSaved(Event $event): void
     {
@@ -55,14 +51,17 @@ class EventHandlers
         static::runAfterSave($orderId);
     }
 
-    /**
-     * Устаревший обработчик OnSaleStatusOrderChange. Оставлен пустым, чтобы уже зарегистрированное
-     * в БД событие не падало до переустановки обработчиков; отправку делает onSaleOrderSaved().
-     *
-     * @deprecated
-     */
-    public static function onSaleStatusOrderChange(Event $event): void
+    public static function onSaleOrderBeforeSaved(Event $event): void
     {
+        $order = $event->getParameter('ENTITY');
+        if (!$order instanceof Order) {
+            return;
+        }
+
+        if (ShipmentLocator::findApiShipShipment($order) === null) {
+            \service(CalculatedTariffStore::class)->save($order, 0, null);
+            return;
+        }
     }
 
     /**
@@ -72,14 +71,7 @@ class EventHandlers
      */
     protected static function runAfterSave(int $orderId): void
     {
-        $app = Application::getInstance();
-
-        if (method_exists($app, 'addBackgroundJob')) {
-            $app->addBackgroundJob([static::class, 'send'], [$orderId]);
-            return;
-        }
-
-        static::send($orderId);
+        Application::getInstance()->addBackgroundJob([static::class, 'send'], [$orderId]);
     }
 
     public static function send(int $orderId): void

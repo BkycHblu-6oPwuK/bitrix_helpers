@@ -6,7 +6,6 @@
   Поддерживает темную/светлую тему
 -->
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useColorMode } from '#imports'
 
 // Управление цветовой темой (dark/light)

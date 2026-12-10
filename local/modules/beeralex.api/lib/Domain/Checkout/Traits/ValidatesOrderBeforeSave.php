@@ -21,8 +21,7 @@ trait ValidatesOrderBeforeSave
 
     protected function assertOrderCanBeSaved(): void
     {
-        $shipments = $this->order->getShipmentCollection()->getNotSystemItems();
-        $shipment = $shipments ? reset($shipments) : null;
+        $shipment = collect($this->order->getShipmentCollection()->getNotSystemItems())->first();
 
         if ($shipment && (int)$shipment->getDeliveryId() !== $this->requestInt('DELIVERY_ID')) {
             $this->abortWithError('Выберите службу доставки', 'delivery');

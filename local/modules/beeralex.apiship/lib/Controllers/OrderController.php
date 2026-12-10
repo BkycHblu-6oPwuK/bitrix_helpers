@@ -13,7 +13,8 @@ use Bitrix\Main\Error;
 
 /**
  * Ajax-действия над заказом из админки.
- * Вызов: BX.ajax.runAction('beeralex:apiship.order.create', {data: {orderId: 123}}).
+ * Вызов: BX.ajax.runAction('beeralex:apiship.api.OrderController.create', {data: {orderId: 123}}).
+ * URL: /bitrix/services/main/ajax.php?action=beeralex:apiship.api.OrderController.create
  */
 class OrderController extends Controller
 {

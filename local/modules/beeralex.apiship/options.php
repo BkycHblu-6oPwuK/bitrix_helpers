@@ -9,3 +9,15 @@ if (file_exists($bitrixPath . $basePathToOptions)) {
 } elseif (file_exists($localPath . $basePathToOptions)) {
     $beeralex_apiship_default_option = include $localPath . $basePathToOptions;
 }
+
+$options = \service(\Beeralex\Apiship\Options::class);
+\Beeralex\Apiship\Support\SettingsNotification::sync($options);
+$missing = \Beeralex\Apiship\Support\RequiredSettings::missing($options);
+if ($missing !== [] && \Beeralex\Apiship\Support\SettingsNotification::isDeliveryActive()) {
+    CAdminMessage::ShowMessage([
+        'TYPE' => 'ERROR',
+        'MESSAGE' => 'Доставка ApiShip скрыта до заполнения обязательных настроек',
+        'DETAILS' => htmlspecialcharsbx(implode(', ', $missing)),
+        'HTML' => true,
+    ]);
+}

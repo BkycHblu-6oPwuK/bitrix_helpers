@@ -19,6 +19,7 @@ use Beeralex\Core\Http\Resources\Resource;
  * @property string $logotip
  * @property bool $isSelected
  * @property StoreDTO[] $storeList
+ * @property PickPointDTO[] $pvzPoints
  * @property float $price
  * @property string $priceFormatted
  * @property string $deliveryPeriod
@@ -31,6 +32,7 @@ class DeliveryDTO extends Resource
     {
         $extraServices = array_map([ExtraServiceDTO::class, 'make'], $data['extraServices'] ?? []);
         $storeList = array_map([StoreDTO::class, 'make'], $data['storeList'] ?? []);
+        $pvzPoints = array_map([PickPointDTO::class, 'make'], $data['pvzPoints'] ?? []);
 
         return new static([
             'id' => $data['id'] ?? 0,
@@ -47,6 +49,7 @@ class DeliveryDTO extends Resource
             'logotip' => $data['logotip'] ?? '',
             'isSelected' => $data['isSelected'] ?? false,
             'storeList' => $storeList,
+            'pvzPoints' => $pvzPoints,
             'price' => $data['price'] ?? 0.0,
             'priceFormatted' => $data['priceFormatted'] ?? '',
             'deliveryPeriod' => $data['deliveryPeriod'] ?? '',

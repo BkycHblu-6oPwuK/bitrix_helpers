@@ -27,6 +27,7 @@ class PropertiesBuilder
                     'isPhone' => $property['IS_PHONE'] === 'Y',
                     'isEmail' => $property['IS_EMAIL'] === 'Y',
                     'IsAddress' => $property['IS_ADDRESS'] === 'Y',
+                    'isUtil' => $property['UTIL'] === 'Y',
                     'minLength' => (int)$property['MINLENGTH'],
                     'maxLength' => (int)$property['MAXLENGTH'],
                     'multiple' => $property['MULTIPLE'] === 'Y',

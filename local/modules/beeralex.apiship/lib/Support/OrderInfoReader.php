@@ -58,7 +58,7 @@ class OrderInfoReader
     protected function formatDates(array $row, array $columns, array $dateOnly = []): array
     {
         foreach ($columns as $column) {
-            if (array_key_exists($column, $row)) {
+            if (isset($row[$column])) {
                 $row[$column] = DateHelper::format($row[$column], !in_array($column, $dateOnly, true));
             }
         }

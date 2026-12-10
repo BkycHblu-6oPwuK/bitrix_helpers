@@ -96,7 +96,7 @@ class WebhookEventDto
      *
      * @param array<string,mixed> $data
      */
-    private static function str(array $data, string $key): ?string
+    protected static function str(array $data, string $key): ?string
     {
         $value = $data[$key] ?? null;
         if ($value === null || $value === '') {

@@ -7,10 +7,13 @@ namespace Beeralex\Apiship\Delivery;
 use Beeralex\Apiship\Enum\DeliveryType;
 use Beeralex\Apiship\Exception\ApiShipProfileCalculationException;
 use Beeralex\Apiship\Enum\PickupType;
+use Beeralex\Apiship\Options;
 use Beeralex\Apiship\Service\ProfileCalculatorService;
 use Beeralex\Apiship\Support\CalculatedTariffStore;
 use Beeralex\Apiship\Support\ProfileConfig;
 use Beeralex\Apiship\Support\ProfileFormOptions;
+use Beeralex\Apiship\Support\RequiredSettings;
+use Beeralex\Apiship\Support\SettingsNotification;
 use Bitrix\Main\Error;
 use Bitrix\Sale\Delivery\CalculationResult;
 use Bitrix\Sale\Delivery\Services\Base;
@@ -58,10 +61,13 @@ class ApiShipProfile extends Base
         return 'Профиль конкретной службы доставки из ЛК ApiShip. Выберите подключение из списка.';
     }
 
-    /** Скрывает способ в оформлении, пока не выбрано подключение. */
+    /** Скрывает способ, пока не заполнены настройки модуля или не выбрано подключение. */
     public function isCompatible(Shipment $shipment): bool
     {
-        return $this->profileConfig()->providerKey !== '';
+        $options = \service(Options::class);
+        SettingsNotification::sync($options);
+
+        return RequiredSettings::missing($options) === [] && $this->profileConfig()->providerKey !== '';
     }
 
     public function getConfigStructure(): array
@@ -98,8 +104,9 @@ class ApiShipProfile extends Base
                         'OPTIONS' => ['' => '— все типы —'] + PickupType::options(),
                     ],
                     'POINT_IN_ID' => [
-                        'TYPE' => 'STRING',
-                        'NAME' => 'ID пункта приёма СД (pointInId) — при самозавозе',
+                        'TYPE' => 'ENUM',
+                        'NAME' => 'Пункт приёма СД (pointInId) — при самозавозе',
+                        'OPTIONS' => $form->pointInOptions($config),
                     ],
                 ],
             ],

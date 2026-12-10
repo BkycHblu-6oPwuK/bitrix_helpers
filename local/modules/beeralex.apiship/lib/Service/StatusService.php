@@ -9,7 +9,7 @@ use Beeralex\Apiship\Support\ClientFactory;
 use Beeralex\Apiship\Contracts\StatusServiceContract;
 use Beeralex\Apiship\Dto\StatusDto;
 use Beeralex\Apiship\Exception\ApiShipException;
-
+use Apiship\Entity\Response\Part\Order\OrderStatus;
 /**
  * Статусы заказов ApiShip.
  *
@@ -48,20 +48,15 @@ class StatusService implements StatusServiceContract
         foreach ($response->getSucceedOrders() ?? [] as $succeedOrder) {
             $status = $succeedOrder->getStatus();
             $orderInfo = $succeedOrder->getOrderInfo();
-            $result[] = StatusDto::make([
-                'orderId' => $orderInfo?->getOrderId(),
-                'key'     => $status?->getKey(),
-                'name'    => $status?->getName(),
-                'date'    => $status?->getCreated(),
-            ]);
+            $result[] = $this->toDto($orderInfo?->getOrderId() ?? 0, $status);
         }
 
         return $result;
     }
 
-    protected function toDto(int $apiShipOrderId, StatusResponse $response): StatusDto
+    protected function toDto(int $apiShipOrderId, StatusResponse|OrderStatus $response): StatusDto
     {
-        $status = $response->getStatus();
+        $status = $response instanceof StatusResponse ? $response->getStatus() : $response;
 
         return StatusDto::make([
             'orderId' => $apiShipOrderId,

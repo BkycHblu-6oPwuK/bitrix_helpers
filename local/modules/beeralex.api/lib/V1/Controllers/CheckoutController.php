@@ -8,6 +8,7 @@ use Beeralex\Api\ApiProcessResultTrait;
 use Beeralex\Api\ApiResult;
 use Beeralex\Core\Service\FileService;
 use Bitrix\Main\Engine\Controller;
+use Beeralex\Api\Domain\Services\RequestService;
 
 /**
  * Оформление заказа. Все действия, кроме get, выполняет компонент beeralex:sale.order.ajax через его ajax.php:
@@ -19,6 +20,13 @@ use Bitrix\Main\Engine\Controller;
 class CheckoutController extends Controller
 {
     use ApiProcessResultTrait;
+    protected RequestService $requestService;
+
+    protected function init() 
+    {
+        parent::init();
+        $this->requestService = \service(RequestService::class);
+    }
 
     public function configureActions()
     {
@@ -95,11 +103,13 @@ class CheckoutController extends Controller
     {
         return $this->process(function () use ($action, $params) {
             $request = $this->getRequest();
+            $requestParams = [];
             foreach ($params as $name => $value) {
-                $request->set($name, $value);
+                $requestParams[$name] = $value;
             }
-            $request->set('via_ajax', 'Y');
-            $request->set('soa-action', $action);
+            $requestParams['via_ajax'] = 'Y';
+            $requestParams['soa-action'] = $action;
+            $this->requestService->setRequestValues($request, $requestParams);
             \service(FileService::class)->includeFile('ajax', [], '/local/components/beeralex/sale.order.ajax/');
 
             return \service(ApiResult::class);

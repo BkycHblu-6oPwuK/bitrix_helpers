@@ -8,10 +8,12 @@ use Beeralex\Apiship\Support\ClientFactory;
 use Beeralex\Apiship\Contracts\ConnectionServiceContract;
 use Beeralex\Apiship\Exception\ApiShipException;
 use Beeralex\Apiship\Options;
-use Bitrix\Main\Data\Cache;
+use Beeralex\Core\Traits\Cacheable;
 
 class ConnectionService implements ConnectionServiceContract
 {
+    use Cacheable;
+
     public function __construct(
         protected readonly ClientFactory $clientFactory,
         protected readonly Options $options,
@@ -23,29 +25,25 @@ class ConnectionService implements ConnectionServiceContract
      */
     public function getConnections(array $filter = [], int $limit = 100, int $offset = 0): array
     {
-        $cache = null;
-        if ($this->options->cacheEnabled) {
-            $cache = Cache::createInstance();
-            $cacheKey = 'connections_' . md5(serialize([$filter, $limit, $offset]));
-            if ($cache->initCache($this->options->cacheTtl, $cacheKey, '/beeralex/apiship')) {
-                return $cache->getVars();
+        $cached = $this->getCached(
+            $this->getCacheSettingsDto(
+                time: $this->options->cacheEnabled ? $this->options->cacheTtl : 0,
+                key: $this->generateCacheId($filter, $limit, $offset),
+                dir: '/beeralex/apiship/connections'
+            ),
+            function () use ($filter, $limit, $offset): array {
+                try {
+                    $response = $this->clientFactory->getClient()->connections()->list($offset, $limit, $filter);
+                } catch (ResponseException $e) {
+                    throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
+                }
+
+                $rows = $response->get('rows');
+
+                return ['items' => is_array($rows) ? array_values($rows) : []];
             }
-            $cache->startDataCache();
-        }
+        );
 
-        try {
-            $response = $this->clientFactory->getClient()->connections()->list($offset, $limit, $filter);
-        } catch (ResponseException $e) {
-            throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
-        }
-
-        $rows = $response->get('rows');
-        $result = is_array($rows) ? array_values($rows) : [];
-
-        if ($cache !== null) {
-            $cache->endDataCache($result);
-        }
-
-        return $result;
+        return $cached['items'];
     }
 }

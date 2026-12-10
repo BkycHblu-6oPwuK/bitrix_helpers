@@ -64,7 +64,7 @@ trait ResolvesLocation
         }
 
         $valuesToSet = array_merge($valuesToSet, $this->getParamsLocationToRequest($code, $input));
-        $this->setRequestValues($valuesToSet);
+        $this->requestService->setRequestValues($this->request, $valuesToSet);
     }
 
     /** Кладёт код локации и данные выбранной локации в запрос как значения свойств заказа. */

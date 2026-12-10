@@ -20,7 +20,7 @@ $APPLICATION->IncludeComponent(
 		"PATH_TO_ORDER" => '',
 		"SET_TITLE" => "Y",
 		"SHOW_ACCOUNT_NUMBER" => "Y",
-		"DELIVERY_NO_SESSION" => "Y",
+		"DELIVERY_NO_SESSION" => "N",
 		"COMPATIBLE_MODE" => "N",
 		"BASKET_POSITION" => "before",
 		"BASKET_IMAGES_SCALING" => "adaptive",

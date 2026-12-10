@@ -9,3 +9,4 @@ $MESS['BEERALEX_APISHIP_INSTALL_FAILED']  = 'Ошибка при установ�
 $MESS['BEERALEX_APISHIP_UNINSTALL_TITLE'] = 'Удаление модуля';
 $MESS['BEERALEX_APISHIP_UNINSTALL_SUCCESS'] = 'Модуль успешно удалён';
 $MESS['BEERALEX_APISHIP_UNINSTALL_FAILED']  = 'Ошибка при удалении модуля';
+$MESS['BEERALEX_APISHIP_REQUIREMENTS_NOT_MET'] = 'Нет достаточной версии главного модуля main (не ниже 25.00.00), не установлен модуль sale или beeralex.core';

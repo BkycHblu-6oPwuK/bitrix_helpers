@@ -34,19 +34,21 @@ class ShipmentParcelBuilder
         $withDims = $withoutDims = 0;
 
         foreach ($lines as $line) {
-            $weight += $line->weight * $line->quantity;
+            $weight += $line->weightOrDefault((int)$defaults['weight']) * $line->quantity;
             $cost += $line->price * $line->quantity;
 
             if ($line->dimensionsMm === null) {
                 $withoutDims++;
-                continue;
+            } else {
+                $withDims++;
             }
 
-            [$a, $b, $c] = $line->dimensionsMm;
+            $dimensions = $line->dimensionsOrDefault($defaults);
+            rsort($dimensions);
+            [$a, $b, $c] = $dimensions;
             $boxLength = max($boxLength, $a);
             $boxWidth = max($boxWidth, $b);
             $boxHeight += $c * ceil($line->quantity);
-            $withDims++;
         }
 
         if ($weight <= 0) {
@@ -57,9 +59,9 @@ class ShipmentParcelBuilder
 
         return [
             'weight'                 => (int)ceil($weight > 0 ? $weight : (float)$defaults['weight']),
-            'length'                 => $realDimensions ? static::mmToCm($boxLength) : (int)ceil((float)$defaults['length']),
-            'width'                  => $realDimensions ? static::mmToCm($boxWidth) : (int)ceil((float)$defaults['width']),
-            'height'                 => $realDimensions ? static::mmToCm($boxHeight) : (int)ceil((float)$defaults['height']),
+            'length'                 => $lines !== [] ? static::mmToCm($boxLength) : (int)ceil((float)$defaults['length']),
+            'width'                  => $lines !== [] ? static::mmToCm($boxWidth) : (int)ceil((float)$defaults['width']),
+            'height'                 => $lines !== [] ? static::mmToCm($boxHeight) : (int)ceil((float)$defaults['height']),
             'assessedCost'           => round($cost, 2),
             'realDimensions'         => $realDimensions,
             'itemsWithoutDimensions' => $withoutDims,

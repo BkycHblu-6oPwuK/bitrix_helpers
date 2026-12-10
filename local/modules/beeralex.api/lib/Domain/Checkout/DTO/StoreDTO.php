@@ -2,6 +2,7 @@
 
 namespace Beeralex\Api\Domain\Checkout\DTO;
 
+use Beeralex\Api\Domain\Location\LocationDTO;
 use Beeralex\Core\Http\Resources\Resource;
 
 /**
@@ -19,12 +20,12 @@ class StoreDTO extends Resource
     public static function make(array $data): static
     {
         return new static([
-            'id' => $data['id'] ?? 0,
-            'title' => $data['title'] ?? '',
-            'address' => $data['address'] ?? '',
-            'phone' => $data['phone'] ?? '',
-            'schedule' => $data['schedule'] ?? '',
-            'coordinates' => $data['coordinates'] ?? [],
+            'id' => (int)($data['ID'] ?? 0),
+            'title' => $data['TITLE'] ?? '',
+            'address' => $data['ADDRESS'] ?? '',
+            'phone' => $data['PHONE'] ?? '',
+            'schedule' => $data['SCHEDULE'] ?? '',
+            'coordinates' => LocationDTO::make($data['COORDINATES'] ?? []),
         ]);
     }
 }

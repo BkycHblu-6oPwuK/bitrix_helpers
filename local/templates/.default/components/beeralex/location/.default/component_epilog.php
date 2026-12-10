@@ -13,4 +13,3 @@ if (!empty($arResult['ERRORS'])) {
 }
 
 $apiResult->setData($arResult['DTO']);
-dd((array)$apiResult);

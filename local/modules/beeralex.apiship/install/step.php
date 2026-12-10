@@ -9,10 +9,10 @@ if (!check_bitrix_sessid()) {
 
 if ($errorException = $APPLICATION->getException()) {
     CAdminMessage::showMessage(
-        (Loc::getMessage('BEERALEX_APISHIP_INSTALL_FAILED') ?: 'Ошибка установки модуля') . ': ' . $errorException->GetString()
+        (Loc::getMessage('BEERALEX_APISHIP_INSTALL_FAILED')) . ': ' . $errorException->GetString()
     );
 } else {
     CAdminMessage::showNote(
-        Loc::getMessage('BEERALEX_APISHIP_INSTALL_SUCCESS') ?: 'Модуль успешно установлен'
+        Loc::getMessage('BEERALEX_APISHIP_INSTALL_SUCCESS')
     );
 }

@@ -19,7 +19,7 @@ use Beeralex\Core\Http\Resources\Resource;
  * @property int $minLength
  * @property int $maxLength
  * @property bool $multiple
- * 
+ * @property bool $isUtil
  * DTO свойства заказа
  */
 class PropertyDTO extends Resource
@@ -39,6 +39,7 @@ class PropertyDTO extends Resource
             'isPhone' => $data['isPhone'] ?? false,
             'isEmail' => $data['isEmail'] ?? false,
             'isAddress' => $data['isAddress'] ?? false,
+            'isUtil' => $data['isUtil'] ?? false,
             'minLength' => $data['minLength'] ?? 0,
             'maxLength' => $data['maxLength'] ?? 0,
             'multiple' => $data['multiple'] ?? false,

@@ -194,7 +194,8 @@ return [
             CalculationContextFactory::class => [
                 'constructor' => static fn() => new CalculationContextFactory(
                     service(Options::class),
-                    service(OrderAddressReader::class)
+                    service(OrderAddressReader::class),
+                    service(PointServiceContract::class)
                 ),
             ],
             ProfileCalculatorService::class => [
@@ -207,7 +208,9 @@ return [
             ProfileFormOptions::class => [
                 'constructor' => static fn() => new ProfileFormOptions(
                     service(ConnectionServiceContract::class),
-                    service(ProviderServiceContract::class)
+                    service(ProviderServiceContract::class),
+                    service(PointServiceContract::class),
+                    service(Options::class)
                 ),
             ]
         ],

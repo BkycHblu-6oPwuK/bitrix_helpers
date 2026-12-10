@@ -8,6 +8,7 @@ use Beeralex\Core\Http\Resources\Resource;
  * @property string $city Название города
  * @property string $name Название пункта выдачи
  * @property array $location Координаты пункта выдачи (latitude, longitude)
+ * @property string $postIndex Почтовый индекс
  * @property mixed $fitting Возможность примерки
  * @property mixed $cash Возможность оплаты наличными
  * @property string $metro Ближайшее метро
@@ -32,6 +33,7 @@ class PickPointDTO extends Resource
                 'latitude' => $data['location']['latitude'] ?? null,
                 'longitude' => $data['location']['longitude'] ?? null,
             ],
+            'postIndex' => $data['postIndex'] ?? $data['zip'] ?? '',
             'fitting' => $data['fitting'] ?? null,
             'cash' => $data['cash'] ?? null,
             'metro' => $data['metro'] ?? '',

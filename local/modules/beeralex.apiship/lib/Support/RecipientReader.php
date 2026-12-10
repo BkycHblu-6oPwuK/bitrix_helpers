@@ -15,8 +15,8 @@ class RecipientReader
     use ReadsOrderProperties;
 
     public function __construct(
-        private readonly Options $options,
-        private readonly OrderAddressReader $address,
+        protected readonly Options $options,
+        protected readonly OrderAddressReader $address,
     ) {}
 
     /** @return array<string,mixed> */

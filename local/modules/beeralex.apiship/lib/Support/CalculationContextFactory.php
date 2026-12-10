@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Beeralex\Apiship\Support;
 
+use Beeralex\Apiship\Contracts\PointServiceContract;
 use Beeralex\Apiship\Dto\CalculationContext;
+use Beeralex\Apiship\Dto\PointDto;
+use Beeralex\Apiship\Enum\DeliveryType;
 use Beeralex\Apiship\Enum\PickupType;
 use Beeralex\Apiship\Options;
 use Bitrix\Sale\Shipment;
 
 class CalculationContextFactory
 {
+    /** @var array<int,PointDto|null> */
+    protected array $points = [];
+
     public function __construct(
-        private readonly Options $options,
-        private readonly OrderAddressReader $addressReader,
+        protected readonly Options $options,
+        protected readonly OrderAddressReader $addressReader,
+        protected readonly PointServiceContract $pointService,
     ) {}
 
     /** @throws \InvalidArgumentException если для запроса не хватает данных */
@@ -39,7 +46,21 @@ class CalculationContextFactory
         }
 
         $sender = $this->options->sender;
-        $selfDelivery = $config->pickupType === PickupType::SELF_DELIVERY->value;
+        $pickupType = $config->pickupType ?: ($config->pointInId > 0 ? PickupType::SELF_DELIVERY->value : null);
+        $selfDelivery = $pickupType === PickupType::SELF_DELIVERY->value;
+        $pointOutId = 0;
+        if ($order !== null && $config->deliveryType !== DeliveryType::TO_DOOR->value && $config->providerKey !== '') {
+            $selectedPointId = $this->addressReader->pickupPointId($order);
+            if ($selectedPointId > 0) {
+                if (!isset($this->points[$selectedPointId])) {
+                    $this->points[$selectedPointId] = $this->pointService->getPoint((string)$selectedPointId);
+                }
+                $point = $this->points[$selectedPointId];
+                if ($point !== null && $point->providerKey === $config->providerKey) {
+                    $pointOutId = $selectedPointId;
+                }
+            }
+        }
 
         $context = CalculationContext::make([
             // lat/lng нужны такси-службам, postIndex уходит как index
@@ -64,9 +85,10 @@ class CalculationContextFactory
             'providerKeys'  => $config->providerKey !== '' ? [$config->providerKey] : [],
             'tariffIds'     => $config->tariffIds,
             'deliveryTypes' => $config->deliveryType > 0 ? [$config->deliveryType] : [],
-            'pickupTypes'   => $config->pickupType > 0 ? [$config->pickupType] : [],
+            'pickupTypes'   => $pickupType !== null ? [$pickupType] : [],
             // склад СД имеет смысл только при самозавозе
             'pointInId'     => $selfDelivery ? $config->pointInId : 0,
+            'pointOutId'    => $pointOutId,
             'extraParams'   => $extraParams,
         ]);
 

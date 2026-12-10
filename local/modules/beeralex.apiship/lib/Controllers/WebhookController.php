@@ -15,6 +15,7 @@ use function Beeralex\Apiship\log;
  * Приём входящих вебхуков ApiShip (server-to-server).
  * CSRF/сессионные prefilters отключены — эндпоинт публичный, вызывается ApiShip.
  * При ошибке обработки возвращает 5xx: ApiShip повторит запрос (3 попытки, таймаут 30 с).
+ * URL: /bitrix/services/main/ajax.php?action=beeralex:apiship.api.WebhookController.handle
  */
 class WebhookController extends Controller
 {

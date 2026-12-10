@@ -1,4 +1,4 @@
-import type { CheckoutDTO } from '~/types/checkout'
+import type { CheckoutDTO } from '~/types/pages/checkout'
 
 /**
  * Логика типа плательщика в оформлении заказа: текущий тип,

@@ -15,12 +15,16 @@ use Bitrix\Sale\PropertyValue;
  */
 class CalculatedTariffStore
 {
-    public function __construct(private readonly Options $options) {}
+    public function __construct(protected readonly Options $options) {}
 
-    public function save(Order $order, int $deliveryId, TariffDto $tariff): void
+    public function save(Order $order, int $deliveryId, ?TariffDto $tariff): void
     {
         $property = $this->property($order);
         if ($property === null) {
+            return;
+        }
+        if ($tariff === null) {
+            $property->setValue('');
             return;
         }
 
@@ -38,13 +42,13 @@ class CalculatedTariffStore
         return $tariffId > 0 ? ['tariffId' => $tariffId, 'deliveryType' => (int)($row['deliveryType'] ?? 0)] : null;
     }
 
-    private function property(Order $order): ?PropertyValue
+    protected function property(Order $order): ?PropertyValue
     {
         return $order->getPropertyCollection()->getItemByOrderPropertyCode($this->options->propCalculatedTariff);
     }
 
     /** @return array<int,mixed> */
-    private function decode(mixed $raw): array
+    protected function decode(mixed $raw): array
     {
         $data = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
         return is_array($data) ? $data : [];

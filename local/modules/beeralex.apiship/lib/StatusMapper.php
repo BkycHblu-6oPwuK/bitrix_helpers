@@ -24,12 +24,12 @@ final class StatusMapper
         private readonly Options $options,
     ) {}
 
-    protected function getOrderMap(): array
+    private function getOrderMap(): array
     {
         return $this->options->orderStatusMap;
     }
 
-    protected function getShipmentMap(): array
+    private function getShipmentMap(): array
     {
         return $this->options->shipmentStatusMap;
     }

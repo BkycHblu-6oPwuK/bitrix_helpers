@@ -36,49 +36,59 @@ class StatusLogTable extends ORM\Data\DataManager
 
             new ORM\Fields\IntegerField('BITRIX_ORDER_ID', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             new ORM\Fields\StringField('STATUS_KEY', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 64,
             ]),
 
             new ORM\Fields\StringField('STATUS_NAME', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 255,
             ]),
 
             new ORM\Fields\TextField('DESCRIPTION', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             new ORM\Fields\StringField('ERROR_CODE', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 16,
             ]),
 
             new ORM\Fields\StringField('PROVIDER_CODE', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 128,
             ]),
 
             new ORM\Fields\StringField('PROVIDER_NAME', [
                 'required' => false,
+                'nullable' => true,
                 'size'     => 255,
             ]),
 
             new ORM\Fields\TextField('PROVIDER_DESCRIPTION', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             // Когда статус создан в системе СД.
             new ORM\Fields\DatetimeField('CREATED_PROVIDER', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             // Когда статус получен на стороне ApiShip.
             new ORM\Fields\DatetimeField('CREATED', [
                 'required' => false,
+                'nullable' => true,
             ]),
 
             // Когда строка записана нами.

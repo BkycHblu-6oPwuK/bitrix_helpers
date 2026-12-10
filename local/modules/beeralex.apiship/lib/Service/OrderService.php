@@ -28,6 +28,7 @@ use Beeralex\Apiship\Support\RecipientReader;
 use Beeralex\Apiship\Support\ShipmentLinesReader;
 use Beeralex\Apiship\Support\ShipmentLocator;
 use Beeralex\Apiship\Support\ShipmentParcelBuilder;
+use Bitrix\Main\Event;
 use Bitrix\Sale\Order;
 use Bitrix\Sale\Shipment;
 use function Beeralex\Apiship\log;
@@ -50,12 +51,24 @@ class OrderService implements OrderServiceContract
 
     public function create(CreateOrderDto $dto): OrderResultDto
     {
+        if ($this->options->isTest) {
+            $data = $dto->toArray();
+            $data['clientNumber'] = $this->options->testOrderPrefix . '-' . $dto->clientNumber;
+            $dto = $dto::make($data);
+        }
+
         $request = $this->requestBuilder->build($dto);
+        $event = new Event('beeralex.apiship', 'onOrderBeforeCreated', [
+            'REQUEST' => $request,
+            'DTO' => $dto,
+        ]);
+        $event->send();
 
         try {
             $response = $this->clientFactory->getClient()->orders()->create($request);
         } catch (ResponseException $e) {
-            throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
+            $message = $this->responseErrorMessage($e);
+            throw new ApiShipException($message, (int)$e->getCode(), $e);
         }
 
         $result = OrderResultDto::make([
@@ -69,6 +82,32 @@ class OrderService implements OrderServiceContract
         }
 
         return $result;
+    }
+
+    protected function responseErrorMessage(ResponseException $exception): string
+    {
+        $messages = [$exception->getErrorMessage() ?: $exception->getMessage()];
+
+        foreach ((array)$exception->getErrors() as $error) {
+            if (!is_array($error)) {
+                continue;
+            }
+            $field = isset($error['field']) && is_string($error['field']) ? trim($error['field']) : '';
+            $detail = isset($error['message']) && is_string($error['message']) ? trim($error['message']) : '';
+            if ($detail !== '') {
+                $messages[] = $field !== '' ? $field . ': ' . $detail : $detail;
+            } elseif ($field !== '') {
+                $messages[] = $field;
+            }
+        }
+
+        foreach ([$exception->getErrorDescription(), $exception->getErrorMoreInfo()] as $detail) {
+            if (is_string($detail) && trim($detail) !== '') {
+                $messages[] = trim($detail);
+            }
+        }
+
+        return implode('; ', array_unique($messages));
     }
 
     public function cancel(int $apiShipOrderId): bool
@@ -197,6 +236,9 @@ class OrderService implements OrderServiceContract
             'places'            => [[
                 'placeNumber' => '1',
                 'weight'      => $parcel['weight'],
+                'length'      => $parcel['length'],
+                'width'       => $parcel['width'],
+                'height'      => $parcel['height'],
                 'items'       => $items,
             ]],
         ]);

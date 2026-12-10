@@ -16,6 +16,9 @@ final class Options extends AbstractOptions
     /** Использовать тестовый контур ApiShip (api.dev.apiship.ru). */
     public readonly bool $isTest;
 
+    /** Префикс номеров заказов в тестовом контуре. */
+    public readonly string $testOrderPrefix;
+
     /** Включить логирование запросов/ответов. */
     public readonly bool $logsEnable;
 
@@ -61,6 +64,9 @@ final class Options extends AbstractOptions
     /** Длина по умолчанию (см). */
     public readonly int $defaultLength;
 
+    /** Код свойства товара или торгового предложения с артикулом. */
+    public readonly string $productArticleProperty;
+
     /** Код свойства заказа: телефон получателя. */
     public readonly string $propPhone;
 
@@ -90,6 +96,7 @@ final class Options extends AbstractOptions
         $this->login = (string)($options['login'] ?? '');
         $this->password = (string)($options['password'] ?? '');
         $this->isTest = ($options['is_test'] ?? '') === 'Y';
+        $this->testOrderPrefix = trim((string)($options['test_order_prefix'] ?? ''));
         $this->logsEnable = ($options['logs_enable'] ?? '') === 'Y';
         $this->sendOnStatusId = (string)($options['send_on_status_id'] ?? '');
         $this->sender = array_filter([
@@ -122,6 +129,7 @@ final class Options extends AbstractOptions
         $this->defaultWidth = max(1, (int)($options['default_width'] ?? 20));
         $this->defaultHeight = max(1, (int)($options['default_height'] ?? 20));
         $this->defaultLength = max(1, (int)($options['default_length'] ?? 20));
+        $this->productArticleProperty = trim((string)($options['product_article_property'] ?? '')) ?: 'ARTNUMBER';
         $this->propPhone = (string)($options['prop_phone'] ?? '') ?: 'PHONE';
         $this->propFio = (string)($options['prop_fio'] ?? '') ?: 'FIO';
         $this->propCity = (string)($options['prop_city'] ?? '') ?: 'CITY';

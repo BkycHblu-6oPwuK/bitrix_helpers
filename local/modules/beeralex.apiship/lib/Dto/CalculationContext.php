@@ -92,7 +92,7 @@ class CalculationContext
     /**
      * @param array<string,mixed>|AddressDto $address
      */
-    private static function normalizeAddress(mixed $address): AddressDto
+    protected static function normalizeAddress(mixed $address): AddressDto
     {
         if ($address instanceof AddressDto) {
             return $address;
@@ -103,7 +103,7 @@ class CalculationContext
     /**
      * @return ParcelDto[]
      */
-    private static function normalizePlaces(array $places): array
+    protected static function normalizePlaces(array $places): array
     {
         $result = [];
         foreach ($places as $place) {

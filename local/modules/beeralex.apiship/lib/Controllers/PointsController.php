@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship\Controllers;
@@ -9,17 +10,19 @@ use Beeralex\Apiship\Contracts\PointServiceContract;
 
 /**
  * Ajax-контроллер для работы с ПВЗ.
- * URL: /bitrix/services/main/ajax.php?mode=class&c=beeralex:apiship.points&action=list
+ * Вызов: BX.ajax.runAction('beeralex:apiship.api.PointsController.list', {data: {filter: {city: 'Moscow'}, limit: 50, offset: 0}}).
+ * URL: /bitrix/services/main/ajax.php?action=beeralex:apiship.api.PointsController.list
  *
- * Используется Nuxt-фронтом для отображения карты ПВЗ и выбора пункта выдачи.
- * Выбор ПВЗ записывается через action=select (или отдельным запросом).
  */
 class PointsController extends Controller
 {
     public function configureActions(): array
     {
         return [
-            'list'   => ['prefilters' => []],
+            'list'   => ['prefilters' => [
+                new \Bitrix\Main\Engine\ActionFilter\HttpMethod([\Bitrix\Main\Engine\ActionFilter\HttpMethod::METHOD_GET]),
+                new \Bitrix\Main\Engine\ActionFilter\Csrf(),
+            ]],
         ];
     }
 
@@ -34,6 +37,10 @@ class PointsController extends Controller
     {
         $request = $this->getRequest();
         $filter  = (array)($request->get('filter') ?? []);
+        if (empty($filter)) {
+            $this->addError(new Error('Filter cannot be empty'));
+            return null;
+        }
         $limit   = max(1, min(100, (int)($request->get('limit') ?? 50)));
         $offset  = max(0, (int)($request->get('offset') ?? 0));
 
@@ -44,7 +51,6 @@ class PointsController extends Controller
             return null;
         }
 
-        // PointDto наследует Dictionary с toArray() — безопасная сериализация
         $items = array_map(fn($dto) => $dto->toArray(), $result['items']);
 
         return ['items' => $items, 'total' => $result['total']];

@@ -12,7 +12,7 @@ class OrderAddressReader
 {
     use ReadsOrderProperties;
 
-    public function __construct(private readonly Options $options) {}
+    public function __construct(protected readonly Options $options) {}
 
     /** @return array{city:?string,cityGuid:?string,addressString:?string,countryCode:string} */
     public function read(Order $order): array
@@ -25,5 +25,10 @@ class OrderAddressReader
             'addressString' => $this->propertyValue($p, $this->options->propAddress),
             'countryCode'   => $this->propertyValue($p, $this->options->propCountryCode) ?: 'RU',
         ];
+    }
+
+    public function pickupPointId(Order $order): int
+    {
+        return max(0, (int)$this->propertyValue($order->getPropertyCollection(), $this->options->propPickupPointId));
     }
 }

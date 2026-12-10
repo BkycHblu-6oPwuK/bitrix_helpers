@@ -1,5 +1,5 @@
 <?php
-
+declare(strict_types=1);
 namespace Beeralex\Api\Domain\Services;
 
 use Beeralex\Core\Config\Config;

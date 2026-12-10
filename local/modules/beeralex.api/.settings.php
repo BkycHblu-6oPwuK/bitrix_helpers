@@ -1,10 +1,12 @@
 <?
 
 use Beeralex\Api\ApiResult;
+use Beeralex\Api\Domain\Checkout\Delivery\PvzPointsService;
 use Beeralex\Api\Domain\Form\FormAnswerRepository;
 use Beeralex\Api\Domain\Form\FormHandlers;
 use Beeralex\Api\Domain\Form\FormRepository;
 use Beeralex\Api\Domain\Form\FormService;
+use Beeralex\Api\Domain\Services\RequestService;
 use Beeralex\Api\Domain\Services\CacheInvalidateService;
 use Beeralex\Api\Domain\Iblock\Main\MainRepository;
 use Beeralex\Api\Domain\User\UserService;
@@ -45,6 +47,12 @@ return [
             ],
             CacheInvalidateService::class => [
                 'className' => CacheInvalidateService::class,
+            ],
+            RequestService::class => [
+                'className' => RequestService::class,
+            ],
+            PvzPointsService::class => [
+                'className' => PvzPointsService::class,
             ],
         ]
     ]

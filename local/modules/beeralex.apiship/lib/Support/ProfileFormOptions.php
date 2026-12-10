@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Beeralex\Apiship\Support;
 
 use Beeralex\Apiship\Contracts\ConnectionServiceContract;
+use Beeralex\Apiship\Contracts\PointServiceContract;
 use Beeralex\Apiship\Contracts\ProviderServiceContract;
 use Beeralex\Apiship\Enum\DeliveryType;
+use Beeralex\Apiship\Options;
+use function Beeralex\Apiship\log;
 
 final class ProfileFormOptions
 {
@@ -19,6 +22,8 @@ final class ProfileFormOptions
     public function __construct(
         private readonly ConnectionServiceContract $connectionService,
         private readonly ProviderServiceContract $providerService,
+        private readonly PointServiceContract $pointService,
+        private readonly Options $moduleOptions,
     ) {}
 
     /** @return array<string,string> "{id}|{providerKey}" => название */
@@ -55,6 +60,58 @@ final class ProfileFormOptions
         }
 
         return $this->keepCurrent($options, $config->tariffIds, 'Тариф #%s (нет в списке)');
+    }
+
+    /** @return array<int|string,string> */
+    public function pointInOptions(ProfileConfig $config): array
+    {
+        $options = ['' => '— пункт приёма не выбран —'];
+        $sender = $this->moduleOptions->sender;
+        $cityGuid = trim($sender['cityGuid'] ?? '');
+        $city = trim($sender['city'] ?? '');
+        $currentLabel = 'Пункт #%s (нет в списке)';
+
+        if ($config->providerKey === '') {
+            $options[''] = '— сохраните подключение к СД —';
+            $currentLabel = 'Пункт #%s (сохраните подключение к СД)';
+        } elseif ($cityGuid === '' && $city === '') {
+            $options[''] = '— укажите город или GUID отправителя в настройках модуля —';
+            $currentLabel = 'Пункт #%s (укажите город или GUID отправителя)';
+        } else {
+            $filter = [
+                'providerKey' => $config->providerKey,
+                'availableOperation' => [1, 3],
+                $cityGuid !== '' ? 'cityGuid' : 'city' => $cityGuid !== '' ? $cityGuid : $city,
+            ];
+            try {
+                $offset = 0;
+                $limit = 100;
+                do {
+                    $result = $this->pointService->getPoints($filter, $limit, $offset);
+                    $count = count($result['items']);
+                    foreach ($result['items'] as $point) {
+                        if (!ctype_digit($point->id) || (int)$point->id <= 0) {
+                            continue;
+                        }
+                        $description = trim($point->address) ?: trim($point->name);
+                        $options[$point->id] = ($description !== '' ? $description . ' ' : '') . '(#' . $point->id . ')';
+                    }
+                    $offset += $count;
+                    if ($count === 0 && $result['total'] > $offset) {
+                        throw new \RuntimeException('ApiShip вернул неполный список пунктов приёма');
+                    }
+                } while ($count > 0 && ($result['total'] > 0 ? $offset < $result['total'] : $count === $limit));
+                if (count($options) === 1) {
+                    $options[''] = '— пункты приёма не найдены —';
+                }
+            } catch (\Throwable $e) {
+                log('ApiShip: ошибка загрузки пунктов приёма: ' . $e->getMessage());
+                $options = ['' => 'Ошибка загрузки пунктов приёма: ' . $e->getMessage()];
+                $currentLabel = 'Пункт #%s (ошибка загрузки списка)';
+            }
+        }
+
+        return $this->keepCurrent($options, $config->pointInId > 0 ? [$config->pointInId] : [], $currentLabel);
     }
 
     /** @return array<int,array{id:string,providerKey:string,name:string}> */

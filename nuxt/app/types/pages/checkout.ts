@@ -42,9 +42,27 @@ export interface DeliveryDTO {
     logotip: string
     isSelected: boolean
     storeList: StoreDTO[]
+    pvzPoints: PickPointDTO[]
     price: number
     priceFormatted: string
     deliveryPeriod: string
+}
+
+export interface PickPointDTO {
+    id: string
+    city: string
+    name: string
+    location: { latitude: number | null; longitude: number | null }
+    fitting: boolean
+    cash: boolean
+    metro: string
+    address: string
+    postIndex: string
+    addressComment: string
+    station: string
+    phone: string
+    schedule: string
+    weight: { min: number | null; max: number | null }
 }
 
 export interface ExtraServiceDTO {
@@ -100,6 +118,7 @@ export interface PropertyDTO {
     isPhone: boolean
     isEmail: boolean
     isAddress: boolean
+    isUtil: boolean
     minLength: number
     maxLength: number
     multiple: boolean
@@ -107,16 +126,11 @@ export interface PropertyDTO {
 
 export interface CheckoutDeliveryDTO {
     message: string
-    location: string
-    city: string
-    address: string
-    postCode: string
     deliveries: Record<string, DeliveryDTO>
     minDeliveryPrice: number
     minDeliveryPriceFormatted: string
     selectedId: number
     storeSelectedId: number
-    selectedPvz: string
 }
 
 export interface CheckoutTotalDTO {
@@ -183,16 +197,50 @@ export interface CheckoutDTO {
     isAuthorized: boolean
 }
 
-export interface CheckoutPageDTO {
-    checkout: CheckoutDTO
-}
+/** Сообщения штатного компонента оформления по блокам: AUTH, REGION, DELIVERY, PAY_SYSTEM, PROPERTY, MAIN */
+export type CheckoutBlockMessages = Record<string, string[]>
 
+/**
+ * Ответ get, refresh и действий с корзиной и купоном (data.page).
+ * checkout = null — корзина опустела, заказ собрать нельзя.
+ */
+export interface CheckoutPageDTO {
+    checkout: CheckoutDTO | null
+    isBasketEmpty?: boolean
+    blockErrors?: CheckoutBlockMessages
+    blockWarnings?: CheckoutBlockMessages
+}
 export type CheckoutApiResponse = PageData<CheckoutPageDTO>
 
+/** Ответ создания заказа (data.page). Ошибки приходят ошибками ответа API, а не полем. */
 export interface OrderConfirmResponse {
     redirectUrl?: string
-    orderId?: number
-    error?: string
+    /** Номер заказа (ACCOUNT_NUMBER), с ним открывается страница подтверждения: /checkout?ORDER_ID= */
+    orderId?: string | number
+}
+export type OrderConfirmApiResponse = PageData<OrderConfirmResponse>
+
+/** Страница подтверждения: GET /checkout/get?ORDER_ID= (минимум полей заказа Bitrix, остальные не используются) */
+export interface CheckoutOrderConfirmDTO {
+    order?: {
+        ID: number | string
+        ACCOUNT_NUMBER: string
+        [field: string]: unknown
+    }
+}
+export type CheckoutOrderConfirmApiResponse = PageData<CheckoutOrderConfirmDTO>
+
+/**
+ * Выбранная в подсказках локация. Уходит в запрос как location[...]: сервер определяет по адресу локацию Bitrix
+ * в начале создания заказа и считает доставки для неё в том же запросе.
+ */
+export interface CheckoutLocationInput {
+    address: string
+    city?: string
+    cityGuid?: string
+    postalCode?: string
+    countryCode?: string
 }
 
-export type OrderConfirmApiResponse = PageData<OrderConfirmResponse>
+/** Ошибки полей формы по коду свойства заказа */
+export type CheckoutFieldErrors = Record<string, string>
