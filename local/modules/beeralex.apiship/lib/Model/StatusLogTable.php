@@ -30,8 +30,10 @@ class StatusLogTable extends ORM\Data\DataManager
                 'autocomplete' => true,
             ]),
 
-            new ORM\Fields\IntegerField('APISHIP_ORDER_ID', [
+            // string|number по документации ApiShip (UUID у заказов внешнего трекинга)
+            new ORM\Fields\StringField('APISHIP_ORDER_ID', [
                 'required' => true,
+                'size'     => 64,
             ]),
 
             new ORM\Fields\IntegerField('BITRIX_ORDER_ID', [

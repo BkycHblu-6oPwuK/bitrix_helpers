@@ -10,5 +10,5 @@ interface TrackingServiceContract
      *
      * @return array<int,array<string,mixed>>
      */
-    public function getHistory(int $apiShipOrderId): array;
+    public function getHistory(string $apiShipOrderId): array;
 }

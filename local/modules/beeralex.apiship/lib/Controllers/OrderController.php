@@ -34,7 +34,7 @@ class OrderController extends Controller
     /**
      * Создать заказ в ApiShip для заказа Bitrix. Идемпотентно: если заказ уже создан, вернёт его ID.
      *
-     * @return array{apiShipOrderId:int}|null
+     * @return array{apiShipOrderId:string}|null
      */
     public function createAction(int $orderId): ?array
     {
@@ -50,6 +50,6 @@ class OrderController extends Controller
             return null;
         }
 
-        return ['apiShipOrderId' => (int)$result->orderId];
+        return ['apiShipOrderId' => $result->orderId];
     }
 }

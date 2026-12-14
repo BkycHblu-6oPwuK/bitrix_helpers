@@ -42,9 +42,10 @@ class WebhookLogTable extends ORM\Data\DataManager
                 'size'     => 64,
             ]),
 
-            new ORM\Fields\IntegerField('APISHIP_ORDER_ID', [
+            new ORM\Fields\StringField('APISHIP_ORDER_ID', [
                 'required' => false,
                 'nullable' => true,
+                'size'     => 64,
             ]),
 
             new ORM\Fields\TextField('RAW_BODY', [

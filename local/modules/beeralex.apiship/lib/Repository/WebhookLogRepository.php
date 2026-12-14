@@ -23,23 +23,28 @@ class WebhookLogRepository extends Repository
     }
 
     /**
-     * Регистрирует событие. Возвращает true, если событие новое (успешно записано),
-     * false — если это дубликат (уже было записано ранее).
+     * Регистрирует новое событие или повтор неудачной обработки.
+     * Возвращает false только для уже обработанного события.
      * @throws SystemException
      */
     public function registerEvent(WebhookEventDto $event, string $rawBody): bool
     {
         $eventId = $this->resolveEventId($event, $rawBody);
 
-        if ($this->exists($eventId)) {
-            return false;
+        $existing = $this->one(['=EVENT_ID' => $eventId], ['ID', 'PROCESSED']);
+        if ($existing !== null) {
+            if ((int)$existing['PROCESSED'] === 1) {
+                return false;
+            }
+            $this->update((int)$existing['ID'], ['PROCESSED' => 0, 'ERROR_MESSAGE' => null]);
+            return true;
         }
 
         try {
             $result = $this->add([
                 'EVENT_ID'         => $eventId,
                 'EVENT_TYPE'       => $event->type,
-                'APISHIP_ORDER_ID' => $event->orderId ?: null,
+                'APISHIP_ORDER_ID' => $event->orderId !== '' ? $event->orderId : null,
                 'RAW_BODY'         => $rawBody,
                 'PROCESSED'        => 0,
             ]);
@@ -72,23 +77,17 @@ class WebhookLogRepository extends Repository
         }
     }
 
-    protected function exists(string $eventId): bool
-    {
-        return $this->one(['=EVENT_ID' => $eventId], ['ID']) !== null;
-    }
-
     /**
-     * ApiShip не всегда присылает явный id события — если его нет, строим составной ключ
-     * из типа+orderId+статуса+хэша тела, чтобы дедупликация всё равно работала.
+     * Ключ ограничен размером EVENT_ID, в том числе для длинных строковых ID заказов.
      */
     protected function resolveEventId(WebhookEventDto $event, string $rawBody): string
     {
         $eventId = $event->eventId;
         if ($eventId !== '') {
-            return $eventId;
+            return strlen($eventId) <= 128 ? $eventId : 'id:' . hash('sha256', $eventId);
         }
 
-        return $event->type . ':' . $event->orderId . ':' . $event->statusKey . ':' . md5($rawBody);
+        return 'body:' . hash('sha256', $rawBody);
     }
 
     /**
@@ -96,7 +95,7 @@ class WebhookLogRepository extends Repository
      *
      * @return array<int,array<string,mixed>>
      */
-    public function getByApiShipOrderId(int $apiShipOrderId, int $limit = 50): array
+    public function getByApiShipOrderId(string $apiShipOrderId, int $limit = 50): array
     {
         return $this->getList([
             'select' => ['ID', 'EVENT_ID', 'EVENT_TYPE', 'PROCESSED', 'ERROR_MESSAGE', 'CREATED_AT'],

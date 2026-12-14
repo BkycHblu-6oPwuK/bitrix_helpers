@@ -21,11 +21,12 @@ class OrderItemsMapper
     public function __construct(protected readonly Options $options) {}
 
     /**
+     * items.cost — полная цена единицы; сумму к получению раскладывает CodDistributor.
+     *
      * @param ShipmentLine[] $lines
-     * @param bool $isCod items.cost = реальная цена (COD) или 0 (предоплата, страховка через assessedCost)
      * @return array<int,array<string,mixed>>
      */
-    public function map(array $lines, bool $isCod): array
+    public function map(array $lines): array
     {
         $seller = $this->options->sender;
         $items = [];
@@ -40,15 +41,29 @@ class OrderItemsMapper
             $basketItem = $line->basketItem;
             $dims = $line->dimensionsOrDefault($defaults);
             $vat = $basketItem->getVatRate();
+            $name = (string)$basketItem->getField('NAME');
+            $quantity = (int)round($line->quantity);
+            $price = $line->price;
+            $weight = $line->weightOrDefault($this->options->defaultWeight);
+
+            // ApiShip принимает только целое количество: дробную позицию (весовой товар)
+            // передаём одной единицей на всю сумму и вес.
+            if (abs($line->quantity - $quantity) > 1e-6) {
+                $name .= ' (' . rtrim(rtrim(number_format($line->quantity, 3, '.', ''), '0'), '.') . ' '
+                    . ((string)$basketItem->getField('MEASURE_NAME') ?: 'ед.') . ')';
+                $price = round($line->price * $line->quantity, 2);
+                $weight = max(1, (int)ceil($weight * $line->quantity));
+                $quantity = 1;
+            }
 
             $items[] = [
-                'description'  => (string)$basketItem->getField('NAME'),
+                'description'  => $name,
                 'articul'      => $articles[(int)$basketItem->getProductId()] ?? (string)$basketItem->getField('PRODUCT_XML_ID'),
-                'quantity'     => (int)$line->quantity,
-                'cost'         => $isCod ? $line->price : 0.0,
-                'assessedCost' => $line->price,
+                'quantity'     => $quantity,
+                'cost'         => $price,
+                'assessedCost' => $price,
                 'costVat'      => static::vatToPercent($vat === null ? null : (float)$vat),
-                'weight'       => $line->weightOrDefault($this->options->defaultWeight),
+                'weight'       => $weight,
                 'length'       => static::mmToCm($dims[0]),
                 'width'        => static::mmToCm($dims[1]),
                 'height'       => static::mmToCm($dims[2]),

@@ -34,8 +34,11 @@ class OrderTable extends ORM\Data\DataManager
                 'required' => true,
             ]),
 
-            new ORM\Fields\IntegerField('APISHIP_ORDER_ID', [
-                'required' => true,
+            // string|number по документации ApiShip (UUID у заказов внешнего трекинга)
+            new ORM\Fields\StringField('APISHIP_ORDER_ID', [
+                'required' => false,
+                'nullable' => true,
+                'size'     => 64,
             ]),
 
             new ORM\Fields\StringField('PROVIDER_KEY', [
@@ -211,7 +214,7 @@ class OrderTable extends ORM\Data\DataManager
                 'default_value' => fn() => new Type\DateTime(),
             ]),
 
-            // active (по умолчанию), cancelled, deleted
+            // creating — результат отправки ещё не подтверждён; rejected — явный отказ API.
             new ORM\Fields\StringField('STATUS', [
                 'default_value' => 'active',
                 'size'          => 16,

@@ -58,32 +58,32 @@ class Orders extends AbstractExtendedApi
     }
 
     /** Получить состав (items) заказа. */
-    public function getItems(int $orderId): RawResponse
+    public function getItems(string|int $orderId): RawResponse
     {
-        return $this->requestGet('orders/' . $orderId . '/items');
+        return $this->requestGet('orders/' . rawurlencode((string)$orderId) . '/items');
     }
 
     /** Данные о вызове курьера для заказа. */
-    public function getOrderCourier(int $orderId): RawResponse
+    public function getOrderCourier(string|int $orderId): RawResponse
     {
-        return $this->requestGet('orders/' . $orderId . '/courier');
+        return $this->requestGet('orders/' . rawurlencode((string)$orderId) . '/courier');
     }
 
     /** Получить код для заказа. */
-    public function getCode(int $orderId): RawResponse
+    public function getCode(string|int $orderId): RawResponse
     {
-        return $this->requestGet('orders/' . $orderId . '/code');
+        return $this->requestGet('orders/' . rawurlencode((string)$orderId) . '/code');
     }
 
     /** Получить код получателя. */
-    public function getRecipientCode(int $orderId): RawResponse
+    public function getRecipientCode(string|int $orderId): RawResponse
     {
-        return $this->requestGet('orders/' . $orderId . '/recipientcode');
+        return $this->requestGet('orders/' . rawurlencode((string)$orderId) . '/recipientcode');
     }
 
     /** Продлить хранение заказа. */
-    public function extendStorageDays(int $orderId, int $days): RawResponse
+    public function extendStorageDays(string|int $orderId, int $days): RawResponse
     {
-        return $this->requestPost('orders/' . $orderId . '/extendStorageDays', ['days' => $days]);
+        return $this->requestPost('orders/' . rawurlencode((string)$orderId) . '/extendStorageDays', ['days' => $days]);
     }
 }

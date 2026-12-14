@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship\Service;
@@ -17,10 +18,10 @@ class TrackingService implements TrackingServiceContract
         protected readonly ClientFactory $clientFactory
     ) {}
 
-    public function getHistory(int $apiShipOrderId): array
+    public function getHistory(string $apiShipOrderId): array
     {
         try {
-            $response = $this->clientFactory->getClient()->orders()->getStatusHistory($apiShipOrderId);
+            $response = $this->clientFactory->getClient()->orders()->getStatusHistory(rawurlencode($apiShipOrderId));
         } catch (ResponseException $e) {
             throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
         }

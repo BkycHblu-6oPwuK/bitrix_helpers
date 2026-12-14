@@ -6,6 +6,7 @@ namespace Beeralex\Apiship;
 
 use Beeralex\Apiship\Contracts\OrderServiceContract;
 use Beeralex\Apiship\Support\CalculatedTariffStore;
+use Beeralex\Apiship\Support\OrderPropertyInstaller;
 use Beeralex\Apiship\Support\ShipmentLocator;
 use Bitrix\Main\Application;
 use Bitrix\Main\Event;
@@ -80,6 +81,16 @@ class EventHandlers
             \service(OrderServiceContract::class)->createForBitrixOrder($orderId);
         } catch (\Throwable $e) {
             log("ApiShip: не удалось отправить заказ #{$orderId}: {$e->getMessage()}");
+        }
+    }
+
+    /** Новый тип плательщика: создаём ему служебное свойство с рассчитанным тарифом. */
+    public static function onPersonTypeAdd(mixed $id, mixed $fields = []): void
+    {
+        try {
+            OrderPropertyInstaller::ensure((int)$id);
+        } catch (\Throwable $e) {
+            log("ApiShip: не удалось создать свойство заказа для типа плательщика #{$id}: {$e->getMessage()}");
         }
     }
 }

@@ -1,6 +1,8 @@
 <?php
 
 use Beeralex\Apiship\Delivery\ApiShipHandler;
+use Beeralex\Apiship\Delivery\ApiShipProfile;
+use Beeralex\Apiship\Support\OrderPropertyInstaller;
 use Beeralex\Apiship\Admin\OrderViewBlock;
 use Beeralex\Apiship\EventHandlers;
 use Beeralex\Apiship\Model\OrderTable;
@@ -43,6 +45,7 @@ class beeralex_apiship extends CModule
             $this->InstallDB();
             $this->InstallOrderProperties();
             $this->InstallEvents();
+            $this->InstallFiles();
         } else {
             $APPLICATION->ThrowException(
                 Loc::getMessage('BEERALEX_APISHIP_REQUIREMENTS_NOT_MET')
@@ -58,73 +61,21 @@ class beeralex_apiship extends CModule
             && Loader::includeModule('beeralex.core');
     }
 
+    public function InstallFiles()
+    {
+        CopyDirFiles(__DIR__ . '/files/bitrix/admin', $_SERVER['DOCUMENT_ROOT'] . '/bitrix/admin', true, true);
+        return true;
+    }
+
+    public function UnInstallFiles()
+    {
+        DeleteDirFiles(__DIR__ . '/files/bitrix/admin', $_SERVER['DOCUMENT_ROOT'] . '/bitrix/admin');
+        return true;
+    }
+
     protected function InstallOrderProperties(): void
     {
-        $propertyCode = 'API_SHIP_CALCULATED_TARIFF';
-
-        $personTypes = \Bitrix\Sale\PersonTypeTable::getList([
-            'select' => ['ID'],
-            'order' => ['ID' => 'ASC'],
-        ])->fetchAll();
-
-        foreach ($personTypes as $personType) {
-            $personTypeId = (int)($personType['ID'] ?? 0);
-            if ($personTypeId <= 0) {
-                continue;
-            }
-
-            $existing = \Bitrix\Sale\Internals\OrderPropsTable::getList([
-                'filter' => [
-                    '=PERSON_TYPE_ID' => $personTypeId,
-                    '=CODE' => $propertyCode,
-                ],
-                'select' => ['ID'],
-                'limit' => 1,
-            ])->fetch();
-
-            if ($existing) {
-                continue;
-            }
-
-            $group = \Bitrix\Sale\Internals\OrderPropsGroupTable::getList([
-                'filter' => ['=PERSON_TYPE_ID' => $personTypeId],
-                'order' => ['ID' => 'DESC'],
-                'select' => ['ID'],
-                'limit' => 1,
-            ])->fetch();
-
-            if (!$group) {
-                continue;
-            }
-
-            \Bitrix\Sale\Internals\OrderPropsTable::add([
-                'PERSON_TYPE_ID' => $personTypeId,
-                'NAME' => 'Рассчитанный тариф ApiShip',
-                'DESCRIPTION' => 'Свойство заказа хранит JSON-карту {"<deliveryId>": {"tariffId": 19, "deliveryType": 1}} (deliveryType - 1 — до двери, 2 — до ПВЗ)',
-                'CODE' => $propertyCode,
-                'TYPE' => 'STRING',
-                'REQUIRED' => 'N',
-                'DEFAULT_VALUE' => '',
-                'SORT' => 500,
-                'USER_PROPS' => 'N',
-                'IS_LOCATION' => 'N',
-                'IS_LOCATION4TAX' => 'N',
-                'IS_PROFILE_NAME' => 'N',
-                'IS_PAYER' => 'N',
-                'IS_ZIP' => 'N',
-                'IS_PHONE' => 'N',
-                'IS_ADDRESS' => 'N',
-                'IS_ADDRESS_FROM' => 'N',
-                'IS_ADDRESS_TO' => 'N',
-                'PROPS_GROUP_ID' => (int)$group['ID'],
-                'UTIL' => 'Y',
-                'MULTIPLE' => 'N',
-                'ACTIVE' => 'Y',
-                'SETTINGS' => '',
-                'ENTITY_REGISTRY_TYPE' => \Bitrix\Sale\Registry::ENTITY_ORDER,
-                'ENTITY_TYPE' => \Bitrix\Sale\Registry::ENTITY_ORDER,
-            ]);
-        }
+        OrderPropertyInstaller::ensure();
     }
 
     public function InstallDB()
@@ -164,41 +115,58 @@ class beeralex_apiship extends CModule
             ],
         ];
 
-        $connection = $db->getSqlHelper();
-
+        $helper = $db->getSqlHelper();
         foreach ($indexes as $table => $tableIndexes) {
             foreach ($tableIndexes as $indexName => $index) {
-                $sql = sprintf(
-                    'SELECT COUNT(*) AS CNT
-             FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE()
-               AND TABLE_NAME = \'%s\'
-               AND INDEX_NAME = \'%s\'',
-                    $table,
-                    $indexName
-                );
-
-                $result = $db->query($sql)->fetch();
-
-                if ((int)$result['CNT'] === 0) {
-                    $unique = $index['unique'] ? 'UNIQUE ' : '';
-
-                    $db->queryExecute(sprintf(
-                        'CREATE %sINDEX %s ON %s (%s)',
-                        $unique,
-                        $connection->quote($indexName),
-                        $connection->quote($table),
-                        $connection->quote($index['columns'])
-                    ));
+                if ($db->isIndexExists($table, [$index['columns']])) {
+                    continue;
                 }
+                $db->queryExecute(sprintf(
+                    'CREATE %sINDEX %s ON %s (%s)',
+                    $index['unique'] ? 'UNIQUE ' : '',
+                    $helper->quote($indexName),
+                    $helper->quote($table),
+                    $helper->quote($index['columns'])
+                ));
             }
         }
     }
 
     public function UnInstallDB()
     {
+        $connection = \Bitrix\Main\Application::getConnection();
         foreach ([StatusLogTable::class, WebhookLogTable::class, OrderTable::class] as $table) {
-            $table::dropTable();
+            if ($connection->isTableExists($table::getTableName())) {
+                $table::dropTable();
+            }
+        }
+
+        OrderPropertyInstaller::remove();
+        \Bitrix\Main\Config\Option::delete($this->MODULE_ID);
+    }
+
+    /**
+     * Службы доставки ApiShip без модуля работать не могут (класс обработчика пропадает из списка),
+     * поэтому выключаем их, а не удаляем: на них ссылаются отгрузки существующих заказов.
+     */
+    protected function DeactivateDeliveryServices(): void
+    {
+        if (!Loader::includeModule('sale')) {
+            return;
+        }
+
+        $services = \Bitrix\Sale\Delivery\Services\Manager::getList([
+            'select' => ['ID'],
+            'filter' => [
+                '=ACTIVE' => 'Y',
+                '@CLASS_NAME' => [
+                    ApiShipHandler::class, '\\' . ApiShipHandler::class,
+                    ApiShipProfile::class, '\\' . ApiShipProfile::class,
+                ],
+            ],
+        ]);
+        while ($service = $services->fetch()) {
+            \Bitrix\Sale\Delivery\Services\Manager::update((int)$service['ID'], ['ACTIVE' => 'N']);
         }
     }
 
@@ -236,6 +204,13 @@ class beeralex_apiship extends CModule
             'onSaleOrderBeforeSaved',
             50
         );
+        $eventManager->registerEventHandler(
+            'sale',
+            'OnPersonTypeAdd',
+            $this->MODULE_ID,
+            EventHandlers::class,
+            'onPersonTypeAdd'
+        );
     }
 
     public function UnInstallEvents()
@@ -271,6 +246,13 @@ class beeralex_apiship extends CModule
             EventHandlers::class,
             'onSaleOrderBeforeSaved'
         );
+        $eventManager->unRegisterEventHandler(
+            'sale',
+            'OnPersonTypeAdd',
+            $this->MODULE_ID,
+            EventHandlers::class,
+            'onPersonTypeAdd'
+        );
     }
 
     public function DoUninstall()
@@ -290,7 +272,9 @@ class beeralex_apiship extends CModule
             if ($request['savedata'] !== 'Y') {
                 $this->UnInstallDB();
             }
+            $this->DeactivateDeliveryServices();
             $this->UnInstallEvents();
+            $this->UnInstallFiles();
             ModuleManager::unRegisterModule($this->MODULE_ID);
             $APPLICATION->IncludeAdminFile(
                 Loc::getMessage('BEERALEX_APISHIP_UNINSTALL_TITLE'),

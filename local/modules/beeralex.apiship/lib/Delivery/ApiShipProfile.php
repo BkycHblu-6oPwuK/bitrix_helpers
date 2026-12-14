@@ -14,6 +14,7 @@ use Beeralex\Apiship\Support\ProfileConfig;
 use Beeralex\Apiship\Support\ProfileFormOptions;
 use Beeralex\Apiship\Support\RequiredSettings;
 use Beeralex\Apiship\Support\SettingsNotification;
+use Bitrix\Main\Context;
 use Bitrix\Main\Error;
 use Bitrix\Sale\Delivery\CalculationResult;
 use Bitrix\Sale\Delivery\Services\Base;
@@ -65,7 +66,9 @@ class ApiShipProfile extends Base
     public function isCompatible(Shipment $shipment): bool
     {
         $options = \service(Options::class);
-        SettingsNotification::sync($options);
+        if (Context::getCurrent()->getRequest()->isAdminSection()) {
+            SettingsNotification::sync($options);
+        }
 
         return RequiredSettings::missing($options) === [] && $this->profileConfig()->providerKey !== '';
     }
@@ -107,6 +110,11 @@ class ApiShipProfile extends Base
                         'TYPE' => 'ENUM',
                         'NAME' => 'Пункт приёма СД (pointInId) — при самозавозе',
                         'OPTIONS' => $form->pointInOptions($config),
+                    ],
+                    'COD_FOR_ALL' => [
+                        'TYPE'    => 'Y/N',
+                        'NAME'    => 'Создавать все заказы с наложенным платежом (неоплаченный остаток заказа взимается с получателя)',
+                        'DEFAULT' => 'N',
                     ],
                 ],
             ],

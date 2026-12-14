@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship;
@@ -12,7 +13,7 @@ final class Options extends AbstractOptions
 
     /** Пароль от ЛК ApiShip. */
     public readonly string $password;
-    
+
     /** Использовать тестовый контур ApiShip (api.dev.apiship.ru). */
     public readonly bool $isTest;
 
@@ -46,11 +47,25 @@ final class Options extends AbstractOptions
      */
     public readonly array $shipmentStatusMap;
 
+    /**
+     * ID платёжных систем наложенного платежа: их неоплаченные платежи уходят в ApiShip как codCost.
+     * @var int[]
+     */
+    public readonly array $codPaySystemIds;
+
     /** Кешировать запросы к ApiShip (расчёт, подключения, ПВЗ). */
     public readonly bool $cacheEnabled;
 
     /** Время жизни кэша в секундах. */
     public readonly int $cacheTtl;
+
+    /** Таймаут HTTP-запроса к ApiShip, секунды. */
+    public readonly float $httpTimeout;
+
+    /**
+     * Секрет заголовка вебхуков (задаётся при подписке на странице «Вебхуки ApiShip»).
+     */
+    public readonly string $webhookSecret;
 
     /** Вес по умолчанию (г), используется если вес товара не задан. */
     public readonly int $defaultWeight;
@@ -123,8 +138,11 @@ final class Options extends AbstractOptions
         ], static fn(string $v) => $v !== '');
         $this->orderStatusMap = $this->decodeMap($options['order_status_map'] ?? '');
         $this->shipmentStatusMap = $this->decodeMap($options['shipment_status_map'] ?? '');
+        $this->codPaySystemIds = $this->decodeIds($options['cod_pay_system_ids'] ?? '');
         $this->cacheEnabled = ($options['cache_enabled'] ?? '') === 'Y';
         $this->cacheTtl = max(60, (int)($options['cache_ttl'] ?? 3600));
+        $this->httpTimeout = min(120.0, max(1.0, (float)(($options['http_timeout'] ?? '') ?: 15)));
+        $this->webhookSecret = (string)($options['webhook_secret'] ?? '');
         $this->defaultWeight = max(1, (int)($options['default_weight'] ?? 1000));
         $this->defaultWidth = max(1, (int)($options['default_width'] ?? 20));
         $this->defaultHeight = max(1, (int)($options['default_height'] ?? 20));
@@ -169,6 +187,24 @@ final class Options extends AbstractOptions
         }
 
         return $map;
+    }
+
+    /**
+     * multiselectbox хранится строкой через запятую.
+     * @return int[]
+     */
+    private function decodeIds(mixed $raw): array
+    {
+        $values = is_array($raw) ? $raw : explode(',', (string)$raw);
+        $ids = [];
+        foreach ($values as $value) {
+            $id = (int)$value;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
     }
 
     public function getModuleId(): string

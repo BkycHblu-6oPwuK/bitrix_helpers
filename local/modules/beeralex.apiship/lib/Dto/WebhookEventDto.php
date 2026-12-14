@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Beeralex\Apiship\Dto;
 
+use Beeralex\Apiship\Support\ApiShipOrderId;
 use Beeralex\Apiship\Support\Concerns\Arrayable;
 use Beeralex\Apiship\Enum\WebhookEventType;
 
@@ -28,7 +29,8 @@ class WebhookEventDto
         public readonly string $type,
         /** ORDER_STATUS (в т.ч. без eventType — по наличию status) */
         public readonly bool $isOrderStatus,
-        public readonly int $orderId,
+        /** orderInfo.orderId (по документации string|number), '' — нет */
+        public readonly string $orderId,
         public readonly ?string $providerNumber,
         public readonly ?string $clientNumber,
         public readonly ?string $barcode,
@@ -59,14 +61,12 @@ class WebhookEventDto
         $plannedDelivery = is_array($orderInfo['plannedDelivery'] ?? null) ? $orderInfo['plannedDelivery'] : [];
 
         $type = (string)($data['eventType'] ?? '');
-        $orderId = $orderInfo['orderId'] ?? null;
-
         return new static(
             eventId: (string)($data['id'] ?? $data['uuid'] ?? ''),
             type: $type,
             isOrderStatus: $type === WebhookEventType::ORDER_STATUS->value
                 || ($type === '' && $statusInfo !== []),
-            orderId: is_numeric($orderId) ? (int)$orderId : 0,
+            orderId: ApiShipOrderId::normalize($orderInfo['orderId'] ?? null),
             providerNumber: static::str($orderInfo, 'providerNumber'),
             clientNumber: static::str($orderInfo, 'clientNumber'),
             barcode: static::str($orderInfo, 'barcode'),

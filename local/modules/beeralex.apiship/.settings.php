@@ -108,6 +108,7 @@ return [
             WebhookServiceContract::class => [
                 'constructor' => static fn() => new WebhookService(
                     service(ClientFactory::class),
+                    service(Options::class),
                     service(WebhookLogRepository::class),
                     service(OrderRepository::class),
                     service(StatusLogRepository::class),

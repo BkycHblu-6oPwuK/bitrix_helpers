@@ -7,6 +7,7 @@ use Beeralex\Apiship\Dto\CreateOrderDto;
 use Bitrix\Main\SystemException;
 use Beeralex\Apiship\Dto\OrderResultDto;
 use Beeralex\Apiship\Model\OrderTable;
+use Beeralex\Apiship\Support\ApiShipOrderId;
 use Beeralex\Apiship\Support\DateHelper;
 use Beeralex\Core\Repository\Repository;
 
@@ -27,7 +28,8 @@ class OrderRepository extends Repository
     public function saveCreated(CreateOrderDto $dto, OrderResultDto $result, string $requestJson): int
     {
         $fields = [
-            'APISHIP_ORDER_ID'   => $result->orderId,
+            'APISHIP_ORDER_ID'   => $result->orderId !== '' ? $result->orderId : null,
+            'STATUS'            => $result->orderId !== '' ? 'active' : 'creating',
             'PROVIDER_KEY'       => $dto->providerKey,
             'TARIFF_ID'          => $dto->tariffId ?: null,
             'CLIENT_NUMBER'      => $dto->clientNumber,
@@ -57,10 +59,24 @@ class OrderRepository extends Repository
         return $id;
     }
 
-    public function getApiShipOrderId(int $bitrixOrderId): ?int
+    public function getApiShipOrderId(int $bitrixOrderId): ?string
     {
         $row = $this->query()->setSelect(['APISHIP_ORDER_ID'])->where('BITRIX_ORDER_ID', $bitrixOrderId)->exec()->fetch();
-        return $row ? (int)$row['APISHIP_ORDER_ID'] : null;
+        $id = $row ? ApiShipOrderId::normalize((string)$row['APISHIP_ORDER_ID']) : '';
+        return $id !== '' ? $id : null;
+    }
+
+    public function completeCreation(int $id, OrderResultDto $result): void
+    {
+        $fields = [
+            'APISHIP_ORDER_ID' => $result->orderId,
+            'STATUS' => 'active',
+            'UPDATED_AT' => new \Bitrix\Main\Type\DateTime(),
+        ];
+        if ($result->created !== null) {
+            $fields['APISHIP_CREATED_AT'] = DateHelper::toDateTime($result->created);
+        }
+        $this->update($id, $fields);
     }
 
     /**
@@ -87,7 +103,7 @@ class OrderRepository extends Repository
         return $row ?: null;
     }
 
-    public function markCancelled(int $apiShipOrderId): void
+    public function markCancelled(string $apiShipOrderId): void
     {
         $row = $this->one(['=APISHIP_ORDER_ID' => $apiShipOrderId], ['ID']);
         if ($row !== null) {
@@ -95,7 +111,7 @@ class OrderRepository extends Repository
         }
     }
 
-    public function remove(int $apiShipOrderId): void
+    public function remove(string $apiShipOrderId): void
     {
         $row = $this->one(['=APISHIP_ORDER_ID' => $apiShipOrderId], ['ID']);
         if ($row !== null) {
@@ -106,7 +122,7 @@ class OrderRepository extends Repository
     /**
      * Обратный поиск: по ID заказа ApiShip найти заказ Bitrix (нужен для обработки вебхуков).
      */
-    public function getBitrixOrderId(int $apiShipOrderId): ?int
+    public function getBitrixOrderId(string $apiShipOrderId): ?int
     {
         $row = $this->query()->setSelect(['BITRIX_ORDER_ID'])->where('APISHIP_ORDER_ID', $apiShipOrderId)->exec()->fetch();
         return $row ? (int)$row['BITRIX_ORDER_ID'] : null;
@@ -115,7 +131,7 @@ class OrderRepository extends Repository
     /**
      * @return array<string,mixed>|null
      */
-    public function findByApiShipOrderId(int $apiShipOrderId): ?array
+    public function findByApiShipOrderId(string $apiShipOrderId): ?array
     {
         return $this->one(['=APISHIP_ORDER_ID' => $apiShipOrderId]);
     }
@@ -130,16 +146,19 @@ class OrderRepository extends Repository
      * от уже сохранённой (первичное заполнение изменением не считаем).
      *
      * @param array<string,mixed> $fields сырые значения; STATUS_DATE/PLANNED_DELIVERY_DATE — строки.
+     * Вызывается под блокировкой заказа в WebhookService.
+     * @return bool true — датированный статус новее сохранённого
      * @throws SystemException
      */
-    public function updateFromWebhook(int $apiShipOrderId, array $fields): void
+    public function updateFromWebhook(string $apiShipOrderId, array $fields): bool
     {
         $row = $this->one(['=APISHIP_ORDER_ID' => $apiShipOrderId], ['ID', 'PLANNED_DELIVERY_DATE', 'STATUS_DATE']);
         if ($row === null) {
-            return;
+            return false;
         }
 
         $update = [];
+        $statusAccepted = false;
 
         $stringColumns = [
             'PROVIDER_NUMBER', 'CLIENT_NUMBER', 'BARCODE', 'ADDITIONAL_PROVIDER_NUMBER',
@@ -151,15 +170,16 @@ class OrderRepository extends Repository
             }
         }
 
-        // Обновляем статус только если событие не старше сохранённого
-        if (!empty($fields['STATUS_DATE'])) {
+        // Равная дата не подтверждает, что статус новее.
+        if (!empty($fields['STATUS_DATE']) && isset($fields['STATUS_KEY']) && $fields['STATUS_KEY'] !== '') {
             $newStatusDate = DateHelper::toDateTime((string)$fields['STATUS_DATE']);
             if ($newStatusDate !== null) {
                 $existingDate = $row['STATUS_DATE'];
                 $isNewer = !($existingDate instanceof \Bitrix\Main\Type\DateTime)
-                    || $newStatusDate->getTimestamp() >= $existingDate->getTimestamp();
+                    || $newStatusDate->getTimestamp() > $existingDate->getTimestamp();
 
                 if ($isNewer) {
+                    $statusAccepted = true;
                     $update['STATUS_DATE'] = $newStatusDate;
                     foreach (['STATUS_KEY', 'STATUS_NAME'] as $col) {
                         if (isset($fields[$col]) && $fields[$col] !== '') {
@@ -168,10 +188,6 @@ class OrderRepository extends Repository
                     }
                 }
             }
-        } elseif (isset($fields['STATUS_KEY']) && $fields['STATUS_KEY'] !== '') {
-            // Нет даты — обновляем статус безусловно
-            $update['STATUS_KEY']  = $fields['STATUS_KEY'];
-            $update['STATUS_NAME'] = $fields['STATUS_NAME'] ?? '';
         }
 
         foreach (['PLANNED_DELIVERY_TIME_START', 'PLANNED_DELIVERY_TIME_END'] as $col) {
@@ -193,11 +209,11 @@ class OrderRepository extends Repository
             }
         }
 
-        if ($update === []) {
-            return;
+        if ($update !== []) {
+            $update['UPDATED_AT'] = new \Bitrix\Main\Type\DateTime();
+            $this->update((int)$row['ID'], $update);
         }
 
-        $update['UPDATED_AT'] = new \Bitrix\Main\Type\DateTime();
-        $this->update((int)$row['ID'], $update);
+        return $statusAccepted;
     }
 }

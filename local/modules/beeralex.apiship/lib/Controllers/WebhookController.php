@@ -15,6 +15,7 @@ use function Beeralex\Apiship\log;
  * Приём входящих вебхуков ApiShip (server-to-server).
  * CSRF/сессионные prefilters отключены — эндпоинт публичный, вызывается ApiShip.
  * При ошибке обработки возвращает 5xx: ApiShip повторит запрос (3 попытки, таймаут 30 с).
+ * Если задан секрет (webhook_secret), запрос должен содержать заголовок X-Apiship-Secret.
  * URL: /bitrix/services/main/ajax.php?action=beeralex:apiship.api.WebhookController.handle
  */
 class WebhookController extends Controller
@@ -31,6 +32,16 @@ class WebhookController extends Controller
      */
     public function handleAction(): ?array
     {
+        $service = \service(WebhookServiceContract::class);
+
+        $secretHeader = $this->getRequest()->getHeader($service::AUTH_HEADER_NAME);
+        if (!$service->isAuthorized(is_string($secretHeader) ? $secretHeader : null)) {
+            log('ApiShip: вебхук отклонён — неверный заголовок ' . $service::AUTH_HEADER_NAME);
+            \Bitrix\Main\Context::getCurrent()->getResponse()->setStatus('401 Unauthorized');
+            $this->addError(new Error('Unauthorized'));
+            return null;
+        }
+
         $rawBody = (string)$this->getRequest()->getInput();
 
         try {
@@ -46,8 +57,6 @@ class WebhookController extends Controller
 
         $processed = 0;
         $duplicates = 0;
-
-        $service = \service(WebhookServiceContract::class);
 
         foreach ($events as $eventData) {
             if (!is_array($eventData)) {

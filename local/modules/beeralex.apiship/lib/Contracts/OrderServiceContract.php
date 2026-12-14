@@ -8,17 +8,20 @@ use Beeralex\Apiship\Dto\OrderResultDto;
 
 interface OrderServiceContract
 {
-    /** Создать заказ в ApiShip (асинхронно, orders). */
+    /**
+     * Создать заказ в ApiShip (асинхронно, orders).
+     * При bitrixOrderId > 0 сохраняет попытку до POST и не повторяет неопределённую отправку.
+     */
     public function create(CreateOrderDto $dto): OrderResultDto;
 
     /** Отменить заказ. */
-    public function cancel(int $apiShipOrderId): bool;
+    public function cancel(string $apiShipOrderId): bool;
 
     /** Удалить заказ. */
-    public function delete(int $apiShipOrderId): bool;
+    public function delete(string $apiShipOrderId): bool;
 
     /** Получить информацию о заказе. */
-    public function getInfo(int $apiShipOrderId): array;
+    public function getInfo(string $apiShipOrderId): array;
 
     /**
      * Создать (или получить существующий) заказ ApiShip для заказа Bitrix

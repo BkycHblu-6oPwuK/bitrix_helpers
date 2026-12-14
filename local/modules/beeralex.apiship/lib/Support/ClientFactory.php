@@ -1,14 +1,15 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship\Support;
 
-use Apiship\Adapter\GuzzleAdapter;
+use Beeralex\Apiship\Sdk\Adapter\BitrixGuzzleAdapter;
 use Beeralex\Apiship\Exception\ApiShipException;
 use Beeralex\Apiship\Options;
 use Beeralex\Apiship\Sdk\ExtendedApiship;
 
-final class ClientFactory
+class ClientFactory
 {
     private ?ExtendedApiship $client = null;
 
@@ -23,10 +24,12 @@ final class ClientFactory
     {
         if ($this->client === null) {
             try {
-                $adapter = new GuzzleAdapter(
+                $adapter = new BitrixGuzzleAdapter(
                     login: $this->options->login,
                     password: $this->options->password,
                     test: $this->options->isTest,
+                    timeout: $this->options->httpTimeout,
+                    connectTimeout: min(5.0, $this->options->httpTimeout),
                 );
             } catch (\InvalidArgumentException $e) {
                 throw new ApiShipException('Не настроены логин или пароль ApiShip', 0, $e);

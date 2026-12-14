@@ -66,7 +66,7 @@ class OrderViewBlock
                 $info,
                 $orderId,
                 $marker->getError($order),
-                $info['order'] === null && OrderAccess::canCreateOrder()
+                empty($info['order']['APISHIP_ORDER_ID']) && OrderAccess::canCreateOrder()
             );
         } catch (\Throwable $e) {
             log('ApiShip: не удалось показать блок заказа: ' . $e->getMessage());
@@ -92,6 +92,7 @@ class OrderViewBlock
             return $order;
         }
 
-        return \service(OrderRepository::class)->getApiShipOrderId((int)$order->getId()) !== null ? $order : null;
+        return \service(OrderRepository::class)->one(['=BITRIX_ORDER_ID' => (int)$order->getId()], ['ID']) !== null
+            ? $order : null;
     }
 }

@@ -7,14 +7,33 @@ use Beeralex\Apiship\Dto\WebhookEventDto;
 
 interface WebhookServiceContract
 {
-    /** Подписаться на событие (регистрация вебхука в ApiShip). */
-    public function subscribe(string $url, string $type): array;
+    public const AUTH_HEADER_NAME = 'X-Apiship-Secret';
+    /**
+     * Подписаться на событие (регистрация вебхука в ApiShip).
+     * @param array<string,mixed> $extra напр. authHeaderName/authHeaderValue
+     */
+    public function subscribe(string $url, string $type, array $extra = []): array;
 
-    /** Список зарегистрированных подписок. */
+    /**
+     * Список подписок только на URL обработчика текущего сайта.
+     * @return array<int,array<string,mixed>>
+     */
     public function list(): array;
 
-    /** Удалить подписку. */
+    /** URL обработчика текущего сайта. */
+    public function getUrl(): string;
+
+    /** Удалить подписку текущего сайта. */
     public function unsubscribe(string $uuid): bool;
+
+    /** Подписаться на все типы событий с секретным заголовком. */
+    public function subscribeAll(string $url): void;
+
+    /** Удалить все подписки текущего сайта. */
+    public function unsubscribeAll(): void;
+
+    /** Проверка секретного заголовка входящего вебхука. */
+    public function isAuthorized(?string $headerValue): bool;
 
     /**
      * Обработать входящее событие вебхука: дедупликация + лог + смена статуса заказа.

@@ -8,6 +8,7 @@ use Bitrix\Sale\Delivery\Tracking\Base;
 use Bitrix\Sale\Delivery\Tracking\StatusResult;
 use Bitrix\Sale\Delivery\Tracking\Statuses;
 use Beeralex\Apiship\Contracts\StatusServiceContract;
+use Beeralex\Apiship\Support\ApiShipOrderId;
 
 class ApiShipTracking extends Base
 {
@@ -49,9 +50,9 @@ class ApiShipTracking extends Base
     public function getStatus($trackingNumber): StatusResult
     {
         $result = new StatusResult();
-        $apiShipOrderId = (int)$trackingNumber;
+        $apiShipOrderId = ApiShipOrderId::normalize($trackingNumber);
 
-        if ($apiShipOrderId <= 0) {
+        if ($apiShipOrderId === '') {
             $result->addError(new Error('Некорректный ID заказа ApiShip'));
             return $result;
         }
@@ -66,7 +67,7 @@ class ApiShipTracking extends Base
         $statusKey = $status->key ?? '';
         $result->status = static::STATUS_MAP[$statusKey] ?? Statuses::UNKNOWN;
         $result->description = $status->name ?? $statusKey;
-        $result->trackingNumber = (string)$apiShipOrderId;
+        $result->trackingNumber = $apiShipOrderId;
 
         $ts = $status->date ? strtotime((string)$status->date) : false;
         $result->lastChangeTimestamp = $ts !== false ? $ts : time();

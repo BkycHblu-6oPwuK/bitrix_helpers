@@ -48,6 +48,12 @@ return Schema::make()
                 'Время жизни кэша (секунды)',
                 default: '3600'
             );
+
+            $tab->input(
+                'http_timeout',
+                'Таймаут запроса к ApiShip (секунды)',
+                default: '15'
+            );
         }
     )->tab(
         'edit2',
@@ -146,6 +152,27 @@ return Schema::make()
                 . '</script>';
 
             $tab->staticHtml('Сопоставление статусов ApiShip → Bitrix', $html);
+
+            $paySystems = [];
+            $innerPaySystemId = (int)\Bitrix\Sale\PaySystem\Manager::getInnerPaySystemId();
+            $paySystemRows = \Bitrix\Sale\PaySystem\Manager::getList([
+                'select' => ['ID', 'NAME', 'ACTIVE'],
+                'order'  => ['SORT' => 'ASC', 'NAME' => 'ASC'],
+            ]);
+            while ($paySystem = $paySystemRows->fetch()) {
+                if ((int)$paySystem['ID'] === $innerPaySystemId) {
+                    continue;
+                }
+                $paySystems[$paySystem['ID']] = '[' . $paySystem['ID'] . '] ' . $paySystem['NAME']
+                    . ($paySystem['ACTIVE'] === 'Y' ? '' : ' (неактивна)');
+            }
+
+            $tab->multiSelect(
+                'cod_pay_system_ids',
+                'Платёжные системы наложенного платежа (неоплаченные платежи ими передаются в ApiShip как наложенный платёж; не выбрано — заказы передаются как оплаченные, если в профиле доставки не включён наложенный платёж для всех заказов)',
+                $paySystems,
+                'Наложенный платёж'
+            );
         }
     )->tab(
         'edit3',

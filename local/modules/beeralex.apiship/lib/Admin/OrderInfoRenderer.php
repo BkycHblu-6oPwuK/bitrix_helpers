@@ -20,6 +20,8 @@ class OrderInfoRenderer
         'active'    => 'Активен',
         'cancelled' => 'Отменён',
         'deleted'   => 'Удалён',
+        'creating'  => 'Результат отправки не подтверждён',
+        'rejected'  => 'Запрос отклонён ApiShip',
     ];
 
     /** @var array<int,string> */
@@ -38,8 +40,13 @@ class OrderInfoRenderer
     {
         $html = '<div class="beeralex-apiship-order">';
 
-        if ($info['order'] === null) {
-            $html .= $this->renderNotCreated($bitrixOrderId, $markedError, $canCreate);
+        if ($info['order'] === null || empty($info['order']['APISHIP_ORDER_ID'])) {
+            $html .= $this->renderNotCreated(
+                $bitrixOrderId, $markedError, $canCreate, ($info['order']['STATUS'] ?? '') === 'creating'
+            );
+            if ($info['order'] !== null) {
+                $html .= $this->renderOrder($info['order']);
+            }
         } else {
             $html .= $this->renderOrder($info['order']);
             $html .= $this->renderStatuses($info['statuses']);
@@ -77,16 +84,20 @@ class OrderInfoRenderer
         HTML;
     }
 
-    protected function renderNotCreated(int $bitrixOrderId, ?string $markedError, bool $canCreate): string
+    protected function renderNotCreated(int $bitrixOrderId, ?string $markedError, bool $canCreate, bool $pending = false): string
     {
-        $html = '<p>Заказ ещё не создан в ApiShip.</p>';
+        $html = $pending
+            ? '<p>Результат отправки не подтверждён. Повторный POST заблокирован. '
+                . 'Кнопка ниже только проверяет наличие заказа по clientNumber. Проверьте также ЛК ApiShip.</p>'
+            : '<p>Заказ ещё не создан в ApiShip.</p>';
 
         if ($markedError !== null) {
             $html .= '<p style="color:#c00"><b>Последняя ошибка:</b> ' . $this->e($markedError) . '</p>';
         }
 
         if ($canCreate) {
-            $html .= '<p><input type="button" class="adm-btn adm-btn-save" value="Создать заказ в ApiShip"'
+            $label = $pending ? 'Проверить создание в ApiShip' : 'Создать заказ в ApiShip';
+            $html .= '<p><input type="button" class="adm-btn adm-btn-save" value="' . $label . '"'
                 . ' onclick="BeeralexApiship.createOrder(' . $bitrixOrderId . ', this)"></p>';
         }
 
@@ -146,7 +157,7 @@ class OrderInfoRenderer
             'Стоимость доставки'     => $this->money($o['DELIVERY_COST']),
             'Дата забора'            => (string)$o['PICKUP_DATE'],
             'Плановая доставка'      => $planned,
-            'Создан в ApiShip'       => (string)($o['APISHIP_CREATED_AT'] ?: $o['CREATED_AT']),
+            'Создан в ApiShip'       => $o['APISHIP_ORDER_ID'] ? (string)($o['APISHIP_CREATED_AT'] ?: $o['CREATED_AT']) : '',
         ];
 
         $html = '<table class="adm-detail-content-table edit-table" style="width:100%">';

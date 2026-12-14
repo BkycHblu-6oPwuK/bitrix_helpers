@@ -30,7 +30,7 @@ class OrderInfoReader
             return ['order' => null, 'statuses' => [], 'webhooks' => []];
         }
 
-        $apiShipOrderId = (int)$order['APISHIP_ORDER_ID'];
+        $apiShipOrderId = (string)$order['APISHIP_ORDER_ID'];
 
         return [
             'order'    => $this->formatDates(

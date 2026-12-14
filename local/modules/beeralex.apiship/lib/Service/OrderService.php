@@ -14,6 +14,8 @@ use Beeralex\Apiship\Exception\ApiShipException;
 use Beeralex\Apiship\Exception\ApiShipValidationException;
 use Beeralex\Apiship\Options;
 use Beeralex\Apiship\Support\CalculatedTariffStore;
+use Beeralex\Apiship\Support\ApiShipOrderId;
+use Beeralex\Apiship\Support\CodDistributor;
 use Beeralex\Apiship\Support\CodResolver;
 use Beeralex\Apiship\Support\Concerns\ConvertsUnits;
 use Beeralex\Apiship\Support\Concerns\ReadsOrderProperties;
@@ -28,6 +30,7 @@ use Beeralex\Apiship\Support\RecipientReader;
 use Beeralex\Apiship\Support\ShipmentLinesReader;
 use Beeralex\Apiship\Support\ShipmentLocator;
 use Beeralex\Apiship\Support\ShipmentParcelBuilder;
+use Bitrix\Main\Application;
 use Bitrix\Main\Event;
 use Bitrix\Sale\Order;
 use Bitrix\Sale\Shipment;
@@ -51,6 +54,36 @@ class OrderService implements OrderServiceContract
 
     public function create(CreateOrderDto $dto): OrderResultDto
     {
+        if ($dto->bitrixOrderId <= 0) {
+            return $this->createLocked($dto);
+        }
+
+        $connection = Application::getConnection();
+        $key = 'beeralex_apiship_order_' . $dto->bitrixOrderId;
+        if (!$connection->lock($key, 30)) {
+            throw new ApiShipException("Заказ #{$dto->bitrixOrderId} уже отправляется в ApiShip");
+        }
+        try {
+            return $this->createLocked($dto);
+        } finally {
+            $connection->unlock($key);
+        }
+    }
+
+    protected function createLocked(CreateOrderDto $dto): OrderResultDto
+    {
+        if ($dto->bitrixOrderId > 0) {
+            $existing = $this->orderRepository->one(['=BITRIX_ORDER_ID' => $dto->bitrixOrderId]);
+            if ($existing !== null) {
+                if (!empty($existing['APISHIP_ORDER_ID'])) {
+                    return OrderResultDto::make(['orderId' => $existing['APISHIP_ORDER_ID']]);
+                }
+                if ($existing['STATUS'] === 'creating') {
+                    return $this->recoverCreation($existing);
+                }
+            }
+        }
+
         if ($this->options->isTest) {
             $data = $dto->toArray();
             $data['clientNumber'] = $this->options->testOrderPrefix . '-' . $dto->clientNumber;
@@ -64,9 +97,17 @@ class OrderService implements OrderServiceContract
         ]);
         $event->send();
 
+        $requestJson = (string)$request->asJson();
+        $reservationId = $dto->bitrixOrderId > 0
+            ? $this->orderRepository->saveCreated($dto, new OrderResultDto('', null), $requestJson)
+            : null;
+
         try {
             $response = $this->clientFactory->getClient()->orders()->create($request);
         } catch (ResponseException $e) {
+            if ($reservationId !== null && in_array((int)$e->getCode(), [400, 401, 403, 404, 422], true)) {
+                $this->orderRepository->update($reservationId, ['STATUS' => 'rejected']);
+            }
             $message = $this->responseErrorMessage($e);
             throw new ApiShipException($message, (int)$e->getCode(), $e);
         }
@@ -75,12 +116,41 @@ class OrderService implements OrderServiceContract
             'orderId' => $response->getOrderId(),
             'created' => $response->getCreated(),
         ]);
-
-        // связь заказ Bitrix <-> заказ ApiShip: от неё зависят идемпотентность и обработка вебхуков
-        if ($dto->bitrixOrderId > 0) {
-            $this->orderRepository->saveCreated($dto, $result, (string)$request->asJson());
+        if ($result->orderId === '') {
+            throw new ApiShipException('ApiShip не вернул ID заказа; повторная отправка заблокирована до сверки');
         }
 
+        if ($dto->bitrixOrderId > 0) {
+            $this->orderRepository->completeCreation($reservationId, $result);
+        }
+
+        return $result;
+    }
+
+    protected function recoverCreation(array $attempt): OrderResultDto
+    {
+        $message = "Результат отправки заказа #{$attempt['BITRIX_ORDER_ID']} в ApiShip не подтверждён. "
+            . 'Повторное создание заблокировано: проверьте заказ в ЛК ApiShip.';
+        $request = json_decode((string)$attempt['REQUEST_JSON'], true, 512, JSON_THROW_ON_ERROR);
+        $clientNumber = (string)($request['order']['clientNumber'] ?? '');
+        if ($clientNumber === '') {
+            throw new ApiShipException($message . ' Не сохранён clientNumber для сверки.');
+        }
+        try {
+            $response = $this->clientFactory->getClient()->orders()->getStatusByClientNumber($clientNumber);
+        } catch (\Throwable $e) {
+            throw new ApiShipException($message . ' Ошибка сверки: ' . $e->getMessage(), 0, $e);
+        }
+        $info = $response->getOrderInfo();
+        $id = ApiShipOrderId::normalize($info?->getOrderId());
+        if (
+            $id === '' || $info->getClientNumber() !== $clientNumber
+            || $info->getProviderKey() !== ($request['order']['providerKey'] ?? null)
+        ) {
+            throw new ApiShipException($message . ' Однозначное совпадение по clientNumber и службе не найдено.');
+        }
+        $result = OrderResultDto::make(['orderId' => $id]);
+        $this->orderRepository->completeCreation((int)$attempt['ID'], $result);
         return $result;
     }
 
@@ -110,10 +180,10 @@ class OrderService implements OrderServiceContract
         return implode('; ', array_unique($messages));
     }
 
-    public function cancel(int $apiShipOrderId): bool
+    public function cancel(string $apiShipOrderId): bool
     {
         try {
-            $this->clientFactory->getClient()->orders()->cancel($apiShipOrderId);
+            $this->clientFactory->getClient()->orders()->cancel(rawurlencode($apiShipOrderId));
         } catch (ResponseException $e) {
             throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
         }
@@ -121,10 +191,10 @@ class OrderService implements OrderServiceContract
         return true;
     }
 
-    public function delete(int $apiShipOrderId): bool
+    public function delete(string $apiShipOrderId): bool
     {
         try {
-            $this->clientFactory->getClient()->orders()->delete($apiShipOrderId);
+            $this->clientFactory->getClient()->orders()->delete(rawurlencode($apiShipOrderId));
         } catch (ResponseException $e) {
             throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
         }
@@ -132,10 +202,10 @@ class OrderService implements OrderServiceContract
         return true;
     }
 
-    public function getInfo(int $apiShipOrderId): array
+    public function getInfo(string $apiShipOrderId): array
     {
         try {
-            $response = $this->clientFactory->getClient()->orders()->getOrderInfo($apiShipOrderId);
+            $response = $this->clientFactory->getClient()->orders()->getOrderInfo(rawurlencode($apiShipOrderId));
         } catch (ResponseException $e) {
             throw new ApiShipException($e->getErrorMessage() ?: $e->getMessage(), (int)$e->getCode(), $e);
         }
@@ -145,8 +215,23 @@ class OrderService implements OrderServiceContract
 
     public function createForBitrixOrder(int $bitrixOrderId): OrderResultDto
     {
+        $connection = Application::getConnection();
+        $lockName = 'beeralex_apiship_order_' . $bitrixOrderId;
+        if (!$connection->lock($lockName, 30)) {
+            throw new ApiShipException("Заказ #{$bitrixOrderId} уже отправляется в ApiShip, повторите позже");
+        }
+
+        try {
+            return $this->createForBitrixOrderLocked($bitrixOrderId);
+        } finally {
+            $connection->unlock($lockName);
+        }
+    }
+
+    protected function createForBitrixOrderLocked(int $bitrixOrderId): OrderResultDto
+    {
         $existingId = $this->orderRepository->getApiShipOrderId($bitrixOrderId);
-        if ($existingId !== null && $existingId > 0) {
+        if ($existingId !== null) {
             return OrderResultDto::make(['orderId' => $existingId]);
         }
 
@@ -156,14 +241,16 @@ class OrderService implements OrderServiceContract
             ?? throw new ApiShipValidationException("В заказе #{$bitrixOrderId} нет доставки ApiShip");
 
         try {
-            $result = $this->create($this->collectDto($order, $shipment));
+            $attempt = $this->orderRepository->one(['=BITRIX_ORDER_ID' => $bitrixOrderId]);
+            $result = $attempt !== null && $attempt['STATUS'] === 'creating'
+                ? $this->recoverCreation($attempt)
+                : $this->create($this->collectDto($order, $shipment));
         } catch (\Throwable $e) {
-            // ошибку видно менеджеру в карточке и списке заказов, а не только в логе
             $this->errorMarker->mark($order, $e->getMessage());
             throw $e;
         }
 
-        if ($result->orderId > 0) {
+        if ($result->orderId !== '') {
             $this->errorMarker->clear($order);
             $this->writeTrackingNumber($order, $shipment, $result->orderId);
         }
@@ -200,8 +287,12 @@ class OrderService implements OrderServiceContract
             'length' => $this->options->defaultLength,
         ], $lines);
 
-        $codCost = CodResolver::sum($order);
-        $items = $this->itemsMapper->map($lines, $codCost > 0);
+        $cod = CodDistributor::distribute(
+            $this->itemsMapper->map($lines),
+            (float)$shipment->getPrice(),
+            CodResolver::sum($order, $config, $this->options->codPaySystemIds)
+        );
+        $items = $cod['items'];
 
         $pointOutId = (int)$this->propertyValue(
             $order->getPropertyCollection(),
@@ -230,7 +321,7 @@ class OrderService implements OrderServiceContract
             'length'            => $parcel['length'],
             'width'             => $parcel['width'],
             'height'            => $parcel['height'],
-            'cost'              => $this->buildCost($shipment, $parcel['assessedCost'], $codCost),
+            'cost'              => $this->buildCost($shipment, $this->sumAssessedCost($items), $cod['codCost'], $cod['deliveryCost']),
             'sender'            => $this->sender(),
             'recipient'         => $this->recipientReader->read($order),
             'places'            => [[
@@ -253,8 +344,23 @@ class OrderService implements OrderServiceContract
         return $sender;
     }
 
+    /**
+     * cost.assessedCost по спецификации совпадает с Σ items[].assessedCost × quantity.
+     *
+     * @param array<int,array<string,mixed>> $items
+     */
+    protected function sumAssessedCost(array $items): float
+    {
+        $sum = 0.0;
+        foreach ($items as $item) {
+            $sum += (float)$item['assessedCost'] * (int)$item['quantity'];
+        }
+
+        return round($sum, 2);
+    }
+
     /** @return array<string,mixed> */
-    protected function buildCost(Shipment $shipment, float $assessedCost, float $codCost): array
+    protected function buildCost(Shipment $shipment, float $assessedCost, float $codCost, float $deliveryCost): array
     {
         $isCod = $codCost > 0;
         $vatId = $shipment->getDelivery()?->getVatId();
@@ -262,17 +368,17 @@ class OrderService implements OrderServiceContract
         return [
             'assessedCost'               => $assessedCost,
             'codCost'                    => $codCost,
-            'deliveryCost'               => $isCod ? (float)$shipment->getPrice() : null,
+            'deliveryCost'               => $isCod ? $deliveryCost : null,
             'deliveryCostVat'            => static::vatToPercent($vatId > 0 ? (float)$shipment->getVatRate() : null),
             'isDeliveryPayedByRecipient' => $isCod,
             'paymentMethod'              => $isCod ? 1 : null,
         ];
     }
 
-    protected function writeTrackingNumber(Order $order, Shipment $shipment, int $apiShipOrderId): void
+    protected function writeTrackingNumber(Order $order, Shipment $shipment, string $apiShipOrderId): void
     {
         try {
-            $shipment->setField('TRACKING_NUMBER', (string)$apiShipOrderId);
+            $shipment->setField('TRACKING_NUMBER', $apiShipOrderId);
             $order->save();
         } catch (\Throwable $e) {
             log('ApiShip: не удалось записать TRACKING_NUMBER: ' . $e->getMessage());

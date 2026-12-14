@@ -17,6 +17,8 @@ class ProfileConfig
         public readonly ?int $deliveryType,
         public readonly ?int $pickupType,
         public readonly int $pointInId,
+        /** Все заказы профиля — наложенным платежом, независимо от платёжной системы. */
+        public readonly bool $codForAll = false,
     ) {}
 
     /** @param array<string,mixed> $main секция MAIN конфига */
@@ -45,6 +47,7 @@ class ProfileConfig
             (int)($main['DELIVERY_TYPE'] ?? 0) ?: null,
             (int)($main['PICKUP_TYPE'] ?? 0) ?: null,
             (int)($main['POINT_IN_ID'] ?? 0),
+            ($main['COD_FOR_ALL'] ?? 'N') === 'Y',
         );
     }
 

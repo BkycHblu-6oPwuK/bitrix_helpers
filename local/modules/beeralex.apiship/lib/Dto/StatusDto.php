@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beeralex\Apiship\Dto;
 
+use Beeralex\Apiship\Support\ApiShipOrderId;
 use Beeralex\Apiship\Support\Concerns\Arrayable;
 
 /**
@@ -15,7 +16,7 @@ final class StatusDto
 
     public function __construct(
         /** ID заказа в ApiShip */
-        public readonly int $orderId,
+        public readonly string $orderId,
         /** Код статуса ApiShip */
         public readonly string $key,
         /** Название статуса */
@@ -27,7 +28,7 @@ final class StatusDto
     public static function make(array $data): static
     {
         return new static(
-            orderId: (int)($data['orderId'] ?? 0),
+            orderId: ApiShipOrderId::normalize($data['orderId'] ?? null),
             key: (string)($data['key'] ?? ''),
             name: isset($data['name']) ? (string)$data['name'] : null,
             date: isset($data['date']) ? (string)$data['date'] : null,

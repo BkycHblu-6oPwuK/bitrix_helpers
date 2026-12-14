@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Beeralex\Apiship;
@@ -6,6 +7,7 @@ namespace Beeralex\Apiship;
 use Bitrix\Sale\Order;
 use Beeralex\Apiship\Dto\StatusMappingDto;
 use Beeralex\Apiship\Support\ShipmentLocator;
+use Beeralex\Apiship\Exception\ApiShipException;
 
 /**
  * Маппинг статусов ApiShip -> статусы Bitrix + применение к заказу и отгрузке.
@@ -60,29 +62,37 @@ final class StatusMapper
     {
         $mapping = $this->map($apiShipStatusKey);
         if ($mapping->isEmpty()) {
-            return false;
+            return true;
         }
 
         $order = Order::load($bitrixOrderId);
         if ($order === null) {
-            return false;
+            throw new ApiShipException("Не найден заказ Bitrix #{$bitrixOrderId} для обновления статуса");
         }
 
         $changed = false;
 
-        if ($mapping->orderStatusId !== null
+        if (
+            $mapping->orderStatusId !== null
             && $order->getField('STATUS_ID') !== $mapping->orderStatusId
         ) {
-            $order->setField('STATUS_ID', $mapping->orderStatusId);
+            $result = $order->setField('STATUS_ID', $mapping->orderStatusId);
+            if (!$result->isSuccess()) {
+                throw new ApiShipException(implode('; ', $result->getErrorMessages()));
+            }
             $changed = true;
         }
 
         if ($mapping->shipmentStatusId !== null) {
             $shipment = ShipmentLocator::findApiShipShipment($order);
-            if ($shipment !== null
-                && $shipment->getField('STATUS_ID') !== $mapping->shipmentStatusId
-            ) {
-                $shipment->setField('STATUS_ID', $mapping->shipmentStatusId);
+            if ($shipment === null) {
+                throw new ApiShipException("Не найдена отгрузка ApiShip заказа #{$bitrixOrderId}");
+            }
+            if ($shipment->getField('STATUS_ID') !== $mapping->shipmentStatusId) {
+                $result = $shipment->setField('STATUS_ID', $mapping->shipmentStatusId);
+                if (!$result->isSuccess()) {
+                    throw new ApiShipException(implode('; ', $result->getErrorMessages()));
+                }
                 $changed = true;
             }
         }
@@ -92,7 +102,9 @@ final class StatusMapper
         }
 
         $result = $order->save();
-
-        return $result->isSuccess();
+        if (!$result->isSuccess()) {
+            throw new ApiShipException(implode('; ', $result->getErrorMessages()));
+        }
+        return true;
     }
 }

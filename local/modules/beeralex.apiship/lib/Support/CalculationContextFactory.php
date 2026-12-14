@@ -62,6 +62,19 @@ class CalculationContextFactory
             }
         }
 
+        // «Все типы»: без выбранного ПВЗ этой службы считаем только до двери, с ним — только до ПВЗ,
+        // иначе может выбраться тариф до ПВЗ, который потом не оформить без pointOutId.
+        $deliveryType = $config->deliveryType > 0
+            ? $config->deliveryType
+            : ($pointOutId > 0 ? DeliveryType::TO_POINT->value : DeliveryType::TO_DOOR->value);
+
+        // Оценка наложенного платежа для учёта комиссий и ограничений тарифов; точная сумма
+        // (с доставкой) формируется при создании заказа.
+        $codCost = 0.0;
+        if ($order !== null && CodResolver::sum($order, $config, $this->options->codPaySystemIds) > 0) {
+            $codCost = (float)$parcel['assessedCost'];
+        }
+
         $context = CalculationContext::make([
             // lat/lng нужны такси-службам, postIndex уходит как index
             'from' => array_filter([
@@ -82,9 +95,10 @@ class CalculationContextFactory
                 'length' => $parcel['length'],
             ]],
             'assessedCost'  => $parcel['assessedCost'],
+            'codCost'       => $codCost,
             'providerKeys'  => $config->providerKey !== '' ? [$config->providerKey] : [],
             'tariffIds'     => $config->tariffIds,
-            'deliveryTypes' => $config->deliveryType > 0 ? [$config->deliveryType] : [],
+            'deliveryTypes' => [$deliveryType],
             'pickupTypes'   => $pickupType !== null ? [$pickupType] : [],
             // склад СД имеет смысл только при самозавозе
             'pointInId'     => $selfDelivery ? $config->pointInId : 0,

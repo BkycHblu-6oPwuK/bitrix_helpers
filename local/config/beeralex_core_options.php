@@ -1,7 +1,7 @@
 <?php
 
-use Beeralex\Core\Config\Schema;
-use Beeralex\Core\Config\SchemaTab;
+use Beeralex\Core\Config\Module\Schema\Schema;
+use Beeralex\Core\Config\Module\Schema\SchemaTab;
 
 return Schema::make()
     ->tab('general', 'Общие', 'Главные настройки', function (SchemaTab $tab) {

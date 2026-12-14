@@ -8,6 +8,7 @@ use Bitrix\Sale\Delivery\CalculationResult;
 use Bitrix\Sale\Delivery\Services\Base;
 use Bitrix\Sale\Shipment;
 use Beeralex\Apiship\Contracts\ConnectionServiceContract;
+use function Beeralex\Apiship\log;
 
 class ApiShipHandler extends Base
 {
@@ -62,6 +63,8 @@ class ApiShipHandler extends Base
                 }
             }
         } catch (\Throwable $e) {
+            // список профилей нужен только в админке; без лога пустой список не объяснить
+            log('ApiShip: не удалось загрузить подключения для профилей доставки: ' . $e->getMessage());
         }
         return $list;
     }

@@ -11,6 +11,8 @@ if (file_exists($bitrixPath . $basePathToOptions)) {
 }
 
 $options = \service(\Beeralex\Apiship\Options::class);
+// свойство для типов плательщика, добавленных до регистрации обработчика OnPersonTypeAdd
+\Beeralex\Apiship\Support\OrderPropertyInstaller::ensure();
 \Beeralex\Apiship\Support\SettingsNotification::sync($options);
 $missing = \Beeralex\Apiship\Support\RequiredSettings::missing($options);
 if ($missing !== [] && \Beeralex\Apiship\Support\SettingsNotification::isDeliveryActive()) {

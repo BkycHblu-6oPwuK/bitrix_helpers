@@ -8,12 +8,12 @@ use Beeralex\Apiship\Dto\StatusDto;
 interface StatusServiceContract
 {
     /** Получить текущий статус заказа ApiShip. */
-    public function getStatus(int $apiShipOrderId): StatusDto;
+    public function getStatus(string $apiShipOrderId): StatusDto;
 
     /**
      * Получить статусы по нескольким заказам.
      *
-     * @param int[] $apiShipOrderIds
+     * @param array<int,string|int> $apiShipOrderIds
      * @return StatusDto[]
      */
     public function getStatuses(array $apiShipOrderIds): array;
