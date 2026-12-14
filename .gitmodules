@@ -50,3 +50,7 @@
 	path = local/modules/itb.altcha
 	url = git@github.com:purgeneshe/itb.altcha.git
     branch = main
+[submodule "local/modules/beeralex.apiship"]
+	path = local/modules/beeralex.apiship
+	url = git@github.com:BkycHblu-6oPwuK/beeralex.apiship.git
+    branch = main
