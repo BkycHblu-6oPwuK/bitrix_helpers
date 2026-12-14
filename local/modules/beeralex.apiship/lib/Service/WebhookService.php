@@ -122,7 +122,7 @@ class WebhookService implements WebhookServiceContract
                 Option::set($this->options->getModuleId(), 'webhook_secret', $secret);
                 $this->webhookSecret = $secret;
             }
-            $extra = ['authHeaderName' => self::AUTH_HEADER_NAME, 'authHeaderValue' => $secret];
+            $extra = ['authHeaderName' => static::AUTH_HEADER_NAME, 'authHeaderValue' => $secret];
             $changed = [];
             try {
                 foreach ($types as $type) {
@@ -132,7 +132,7 @@ class WebhookService implements WebhookServiceContract
                     ));
                     if (
                         count($existing) === 1
-                        && ($existing[0]['authHeaderName'] ?? '') === self::AUTH_HEADER_NAME
+                        && ($existing[0]['authHeaderName'] ?? '') === static::AUTH_HEADER_NAME
                         && ($existing[0]['authHeaderValue'] ?? '') === $secret
                     ) {
                         continue;

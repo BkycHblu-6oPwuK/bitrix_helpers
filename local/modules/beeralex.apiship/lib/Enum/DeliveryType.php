@@ -12,8 +12,8 @@ enum DeliveryType: int
     public function label(): string
     {
         return match ($this) {
-            self::TO_DOOR  => 'До двери',
-            self::TO_POINT => 'До ПВЗ',
+            static::TO_DOOR  => 'До двери',
+            static::TO_POINT => 'До ПВЗ',
         };
     }
 
@@ -21,7 +21,7 @@ enum DeliveryType: int
     public static function options(): array
     {
         $result = [];
-        foreach (self::cases() as $case) {
+        foreach (static::cases() as $case) {
             $result[(string)$case->value] = $case->label();
         }
         return $result;

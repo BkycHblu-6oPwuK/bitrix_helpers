@@ -13,9 +13,9 @@ enum WebhookEventType: string
     public function label(): string
     {
         return match ($this) {
-            self::ORDER_STATUS                 => 'Обновление статуса заказа',
-            self::ORDER_NUMBER_UPDATE          => 'Обновление номера заказа',
-            self::PLANNED_DELIVERY_DATE_UPDATE => 'Обновление плановой даты доставки',
+            static::ORDER_STATUS                 => 'Обновление статуса заказа',
+            static::ORDER_NUMBER_UPDATE          => 'Обновление номера заказа',
+            static::PLANNED_DELIVERY_DATE_UPDATE => 'Обновление плановой даты доставки',
         };
     }
 }

@@ -22,7 +22,7 @@ class ProfileConfig
     ) {}
 
     /** @param array<string,mixed> $main секция MAIN конфига */
-    public static function fromArray(array $main): self
+    public static function fromArray(array $main): static
     {
         $key = (string)($main['CONNECTION_KEY'] ?? '');
         if ($key !== '' && str_contains($key, '|')) {
@@ -40,7 +40,7 @@ class ProfileConfig
             }
         }
 
-        return new self(
+        return new static(
             $connectId,
             $providerKey,
             array_values($tariffIds),
@@ -51,12 +51,12 @@ class ProfileConfig
         );
     }
 
-    public static function fromShipment(Shipment $shipment): self
+    public static function fromShipment(Shipment $shipment): static
     {
         $delivery = Manager::getObjectById($shipment->getDeliveryId());
         $config = $delivery ? $delivery->getConfigValues() : [];
 
-        return self::fromArray((array)($config['MAIN'] ?? $config));
+        return static::fromArray((array)($config['MAIN'] ?? $config));
     }
 
     /** Тип забора: заданный в профиле, иначе по наличию склада СД. */

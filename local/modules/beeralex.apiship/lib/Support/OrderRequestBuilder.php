@@ -49,7 +49,7 @@ class OrderRequestBuilder
     public function build(CreateOrderDto $dto): CreateOrderRequest
     {
         $orderData = [];
-        foreach (self::ORDER_FIELDS as $field) {
+        foreach (static::ORDER_FIELDS as $field) {
             $orderData[$field] = $dto->$field;
         }
 

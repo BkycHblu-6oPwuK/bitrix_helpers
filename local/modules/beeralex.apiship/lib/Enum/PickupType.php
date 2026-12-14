@@ -12,8 +12,8 @@ enum PickupType: int
     public function label(): string
     {
         return match ($this) {
-            self::FROM_DOOR     => 'Забор от двери',
-            self::SELF_DELIVERY => 'Самозавоз (привоз на склад СД)',
+            static::FROM_DOOR     => 'Забор от двери',
+            static::SELF_DELIVERY => 'Самозавоз (привоз на склад СД)',
         };
     }
 
@@ -21,7 +21,7 @@ enum PickupType: int
     public static function options(): array
     {
         $result = [];
-        foreach (self::cases() as $case) {
+        foreach (static::cases() as $case) {
             $result[(string)$case->value] = $case->label();
         }
         return $result;

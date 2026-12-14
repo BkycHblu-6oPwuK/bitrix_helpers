@@ -24,25 +24,25 @@ class CalculatorRequest extends BaseCalculatorRequest
     /** @var string|null Конец желаемого интервала доставки, H:i */
     public $deliveryTimeEnd;
 
-    public function setPickupTimeStart($value): self
+    public function setPickupTimeStart($value): static
     {
         $this->pickupTimeStart = $value;
         return $this;
     }
 
-    public function setPickupTimeEnd($value): self
+    public function setPickupTimeEnd($value): static
     {
         $this->pickupTimeEnd = $value;
         return $this;
     }
 
-    public function setDeliveryTimeStart($value): self
+    public function setDeliveryTimeStart($value): static
     {
         $this->deliveryTimeStart = $value;
         return $this;
     }
 
-    public function setDeliveryTimeEnd($value): self
+    public function setDeliveryTimeEnd($value): static
     {
         $this->deliveryTimeEnd = $value;
         return $this;

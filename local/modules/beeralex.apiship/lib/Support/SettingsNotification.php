@@ -34,16 +34,16 @@ final class SettingsNotification
     {
         if (!static::isDeliveryActive()) {
             if (\CAdminNotify::GetList([], [
-                'TAG' => self::TAG_PREFIX,
+                'TAG' => static::TAG_PREFIX,
                 'MODULE_ID' => 'beeralex.apiship',
             ])->Fetch()) {
-                \CAdminNotify::DeleteByTag(self::TAG_PREFIX);
+                \CAdminNotify::DeleteByTag(static::TAG_PREFIX);
             }
             return;
         }
 
         $site = (string)Context::getCurrent()->getSite();
-        $tag = self::TAG_PREFIX . ($site !== '' ? bin2hex($site) : 'COMMON') . '-END';
+        $tag = static::TAG_PREFIX . ($site !== '' ? bin2hex($site) : 'COMMON') . '-END';
         $missing = RequiredSettings::missing($options);
         $message = 'ApiShip: доставка скрыта. Заполните обязательные настройки'
             . ($site !== '' ? ' для сайта ' . htmlspecialcharsbx($site) : '')

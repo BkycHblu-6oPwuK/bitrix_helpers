@@ -19,13 +19,13 @@ class Item extends BaseItem
     /** @var string[]|null Ссылки на фото товара */
     protected $photoLinks;
 
-    public function setTnved($tnved): self
+    public function setTnved($tnved): static
     {
         $this->tnved = $tnved;
         return $this;
     }
 
-    public function setUrl($url): self
+    public function setUrl($url): static
     {
         $this->url = $url;
         return $this;
@@ -34,7 +34,7 @@ class Item extends BaseItem
     /**
      * @param string[] $photoLinks
      */
-    public function setPhotoLinks($photoLinks): self
+    public function setPhotoLinks($photoLinks): static
     {
         $this->photoLinks = $photoLinks;
         return $this;

@@ -26,7 +26,7 @@ final class ApiShipOrderId
         }
 
         $value = trim($value);
-        if ($value === '' || $value === '0' || strlen($value) > self::MAX_LENGTH || preg_match('~[\s/?#]~', $value)) {
+        if ($value === '' || $value === '0' || strlen($value) > static::MAX_LENGTH || preg_match('~[\s/?#]~', $value)) {
             return '';
         }
 

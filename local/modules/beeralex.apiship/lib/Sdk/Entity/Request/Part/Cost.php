@@ -16,7 +16,7 @@ class Cost extends BaseCost
     /**
      * @param array<int,array{deliveryCost:float,threshold:float}> $deliveryCostThresholds
      */
-    public function setDeliveryCostThresholds($deliveryCostThresholds): self
+    public function setDeliveryCostThresholds($deliveryCostThresholds): static
     {
         $this->deliveryCostThresholds = $deliveryCostThresholds;
         return $this;

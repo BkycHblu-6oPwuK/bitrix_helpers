@@ -35,7 +35,7 @@ final class OrderPropertyInstaller
         $existing = [];
         $rows = OrderPropsTable::getList([
             'select' => ['PERSON_TYPE_ID'],
-            'filter' => ['=CODE' => self::CODE, '@PERSON_TYPE_ID' => $personTypeIds],
+            'filter' => ['=CODE' => static::CODE, '@PERSON_TYPE_ID' => $personTypeIds],
         ]);
         while ($row = $rows->fetch()) {
             $existing[(int)$row['PERSON_TYPE_ID']] = true;
@@ -46,7 +46,7 @@ final class OrderPropertyInstaller
                 continue;
             }
 
-            $groupId = self::groupId($id);
+            $groupId = static::groupId($id);
             if ($groupId <= 0) {
                 continue;
             }
@@ -55,7 +55,7 @@ final class OrderPropertyInstaller
                 'PERSON_TYPE_ID' => $id,
                 'NAME' => 'Рассчитанный тариф ApiShip',
                 'DESCRIPTION' => 'Свойство заказа хранит JSON-карту {"<deliveryId>": {"tariffId": 19, "deliveryType": 1}} (deliveryType - 1 — до двери, 2 — до ПВЗ)',
-                'CODE' => self::CODE,
+                'CODE' => static::CODE,
                 'TYPE' => 'STRING',
                 'REQUIRED' => 'N',
                 'DEFAULT_VALUE' => '',
@@ -80,7 +80,7 @@ final class OrderPropertyInstaller
                 'ENTITY_TYPE' => Registry::ENTITY_ORDER,
             ]);
             if (!$result->isSuccess()) {
-                log('ApiShip: не удалось создать свойство ' . self::CODE . " для типа плательщика #{$id}: "
+                log('ApiShip: не удалось создать свойство ' . static::CODE . " для типа плательщика #{$id}: "
                     . implode('; ', $result->getErrorMessages()));
             }
         }
@@ -90,7 +90,7 @@ final class OrderPropertyInstaller
     {
         Loader::requireModule('sale');
 
-        $rows = OrderPropsTable::getList(['select' => ['ID'], 'filter' => ['=CODE' => self::CODE]]);
+        $rows = OrderPropsTable::getList(['select' => ['ID'], 'filter' => ['=CODE' => static::CODE]]);
         while ($row = $rows->fetch()) {
             \CSaleOrderProps::Delete((int)$row['ID']);
         }
@@ -111,7 +111,7 @@ final class OrderPropertyInstaller
 
         $result = OrderPropsGroupTable::add([
             'PERSON_TYPE_ID' => $personTypeId,
-            'NAME' => self::GROUP_NAME,
+            'NAME' => static::GROUP_NAME,
             'SORT' => 1000,
         ]);
         if (!$result->isSuccess()) {

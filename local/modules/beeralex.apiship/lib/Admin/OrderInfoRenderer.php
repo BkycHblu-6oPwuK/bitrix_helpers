@@ -141,7 +141,7 @@ class OrderInfoRenderer
 
         $rows = [
             'Заказ ApiShip'          => (string)$o['APISHIP_ORDER_ID'],
-            'Состояние записи'       => self::LINK_STATUSES[(string)$o['STATUS']] ?? (string)$o['STATUS'],
+            'Состояние записи'       => static::LINK_STATUSES[(string)$o['STATUS']] ?? (string)$o['STATUS'],
             'Статус доставки'        => $this->join([$o['STATUS_NAME'], $o['STATUS_KEY'] ? '(' . $o['STATUS_KEY'] . ')' : null, $o['STATUS_DATE']]),
             'Служба доставки'        => $this->join([$o['PROVIDER_KEY'], $o['PROVIDER_CONNECT_ID'] ? '(подключение ' . $o['PROVIDER_CONNECT_ID'] . ')' : null]),
             'Тариф'                  => $o['TARIFF_ID'] ? '#' . $o['TARIFF_ID'] : '',
@@ -228,7 +228,7 @@ class OrderInfoRenderer
             $body .= $this->tr([
                 (string)$r['CREATED_AT'],
                 (string)$r['EVENT_TYPE'],
-                self::WEBHOOK_STATES[(int)$r['PROCESSED']] ?? (string)$r['PROCESSED'],
+                static::WEBHOOK_STATES[(int)$r['PROCESSED']] ?? (string)$r['PROCESSED'],
                 (string)$r['ERROR_MESSAGE'],
             ], (int)$r['PROCESSED'] === 2);
         }
