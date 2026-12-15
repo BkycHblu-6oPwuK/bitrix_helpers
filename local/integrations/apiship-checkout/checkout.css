@@ -1,0 +1,39 @@
+.apiship-checkout {
+    margin: 20px 0;
+    padding: 20px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.apiship-checkout[hidden] {
+    display: none;
+}
+
+.apiship-checkout label,
+.apiship-checkout__select {
+    display: block;
+    width: 100%;
+}
+
+.apiship-checkout__map {
+    width: 100%;
+    height: 450px;
+    margin: 12px 0;
+}
+
+.apiship-checkout [hidden] {
+    display: none;
+}
+
+.apiship-checkout__select {
+    padding: 8px;
+    margin: 8px 0;
+}
+
+.apiship-checkout__details {
+    white-space: pre-line;
+}
+
+.apiship-checkout__error {
+    color: #b90000;
+}
